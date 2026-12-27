@@ -1,8 +1,8 @@
-# Satyalekha (Bharat Trust Log Prototype)
+# Bharat Trust Log (Prototype)
 
 **Unstop Round 2 Submission — National Transparency Registry for Tamper-Evident Government Records**
 
-- **Repository:** https://github.com/yuvrajmahajan2007/satyalekha
+- **Repository:** https://github.com/yuvrajmahajan2007/bharat-trust-log
 
 > **Prototype Disclaimer:** Synthetic demonstration data only. Not an official government portal or certified registry.
 
@@ -91,7 +91,7 @@ Inspected directly from `backend/requirements.txt`, `frontend/package.json`, `do
 
 ### 1. Home Dashboard & Live Telemetry (`/`)
 ![Home Dashboard](docs/screenshots/01-home-dashboard.png)
-*Live transparency telemetry showing 9 anchored synthetic records, 5 departments, `HEALTHY` integrity status, and `Log Node Online`.*
+*Live transparency telemetry showing 9 anchored synthetic records, 4 departments, `HEALTHY` integrity status, and `Log Node Online`.*
 
 ### 2. Online Citizen Verification (`/verify`)
 ![Online Verification](docs/screenshots/02-online-verification.png)
@@ -129,6 +129,8 @@ bharat-trust-log/
 │   │   ├── crypto.py
 │   │   ├── models.py
 │   │   └── service.py
+│   ├── scripts/
+│   │   └── verify_cli.py        # Standalone offline .btl-proof.json CLI verifier
 │   ├── tests/                   # Pytest suites (API, tampering, witness, retry queue, remote security)
 │   ├── .env.authority.example
 │   ├── .env.witness.example
