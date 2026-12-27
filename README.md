@@ -1,6 +1,8 @@
-# Bharat Trust Log — National Transparency Registry (Prototype)
+# Satyalekha (Bharat Trust Log Prototype)
 
-**Unstop Round 2 Submission — Tamper-Evident Government Record Transparency Log**
+**Unstop Round 2 Submission — National Transparency Registry for Tamper-Evident Government Records**
+
+- **Repository:** https://github.com/yuvrajmahajan2007/satyalekha
 
 > **Prototype Disclaimer:** Synthetic demonstration data only. Not an official government portal or certified registry.
 
@@ -11,8 +13,8 @@
 | Component | URL / Details |
 | :--- | :--- |
 | **Live Web Frontend** | https://btl-web-cop4.onrender.com |
-| **Live Independent Witness Node** | https://btl-witness.onrender.com |
-| **Sample Verified Records** | `BTL-2026-000007`, `BTL-2026-000008` (Checkpoints up to `CP#3`, `tree_size=8`) |
+| **Live Independent Witness Node** | https://btl-witness.onrender.com/health |
+| **Sample Verified Records** | `BTL-2026-000007`, `BTL-2026-000008`, `BTL-2026-000009` |
 
 ### Demo Credentials (RBAC)
 - **Issuing Officer:** `officer.revenue` / `BharatTrust@2027`
@@ -261,10 +263,34 @@ npm run build
 
 ---
 
-## 4. Online & Offline Verification Guide
+## 4. Online, Offline & CLI Verification Guide
 
-- **Online Verification (`/verify`):** Enter a record number (e.g., `BTL-2026-000001`) or paste a QR verification URL into the QR Helper, then click **Verify Authenticity**. Optionally click **Generate Verified Certificate** for a printable certificate with QR code.
-- **Offline WebCrypto Verification (`/verify`):** Download `.btl-proof.json` (`GET /api/v1/records/BTL-2026-000001/proof-bundle`), switch to **Verify Offline (In-Browser)**, supply pinned Authority/Witness public keys, and verify locally without contacting the Authority backend.
+- **Online Verification (`/verify`):** Enter a record number (e.g., `BTL-2026-000009`) or paste a QR verification URL into the QR Helper, then click **Verify Authenticity**. Optionally click **Generate Verified Certificate** for a printable A4 certificate with QR code.
+- **Offline WebCrypto Verification (`/verify`):** Download `.btl-proof.json` (`GET /api/v1/records/BTL-2026-000009/proof-bundle`), switch to **Verify Offline (In-Browser)**, supply pinned Authority/Witness public keys, and verify locally without contacting the Authority backend.
+
+### Cryptographic Attack Simulator (Dry-Run) on `/auditor`
+
+The Auditor Dashboard (`/auditor`) includes a strictly **read-only, non-destructive** adversarial simulator (`frontend/src/components/CryptographicAttackSimulator.tsx`) that demonstrates tamper resistance in memory without modifying live database records or checkpoints:
+- **Simulate Record Tampering:** Mutates an in-memory copy of a verified record and computes its WebCrypto SHA-256 digest, returning `INVALID — HASH_TAMPERING_DETECTED`.
+- **Simulate Split-View / Fork Attack:** Constructs a conflicting `merkle_root` at the current `checkpoint_seq` / `tree_size` and validates it against `POST /api/v1/audit/consistency/verify`, demonstrating `409 Conflict` / fork rejection.
+- **Simulate Replay Attack:** Generates a fresh `X-BTL-Nonce` + `X-BTL-Timestamp` preview and demonstrates how reusing the nonce is rejected by `WitnessUsedNonce` replay protection.
+
+### Standalone Offline CLI Verifier (`backend/scripts/verify_cli.py`)
+
+Verify any exported `.btl-proof.json` bundle from the terminal without contacting the Authority or Witness servers:
+
+```bash
+python backend/scripts/verify_cli.py path/to/record.btl-proof.json \
+  --authority-pub-key <AUTHORITY_ED25519_PUBLIC_KEY_HEX> \
+  --witness-pub-key <WITNESS_ED25519_PUBLIC_KEY_HEX>
+```
+
+- `--authority-pub-key` and `--witness-pub-key` are optional (falls back to keys embedded in the bundle with a `[WARN]` notice if omitted).
+- Independently verifies 4 checks and exits `0` (`VALID`) or `1` (`INVALID`):
+  1. **SHA-256 Salted Canonical Commitment** (`canonical_payload` including `commitment_salt` vs. `document_hash`)
+  2. **Ed25519 Authority Signature** (record signature + checkpoint signature)
+  3. **RFC 9162 Merkle Inclusion Proof** (`0x00` leaf / `0x01` internal node prefix against `checkpoint.merkle_root`)
+  4. **Independent Witness Receipt Ed25519 Signature** (when `witness_receipt` is present in the bundle)
 
 ---
 
