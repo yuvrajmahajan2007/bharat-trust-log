@@ -1,0 +1,32 @@
+# Caddy mTLS Reverse Proxy for Independent Witness Service
+# Replace witness.example.gov.in with your Witness domain name.
+# Enforces mutual TLS (client certificate required & verified against internal CA)
+# and forwards authenticated identity headers with a shared proxy secret to witness-api:8001.
+
+witness.example.gov.in {
+    encode gzip
+
+    tls /etc/caddy/certs/witness.crt /etc/caddy/certs/witness.key {
+        client_auth {
+            mode require_and_verify
+            trusted_ca_cert_file /etc/caddy/certs/internal-ca.crt
+        }
+    }
+
+    # Forward only Witness API routes to internal witness-api:8001
+    @witness_routes {
+        path /health /witness/checkpoints /witness/status /witness/latest
+    }
+    handle @witness_routes {
+        reverse_proxy witness-api:8001 {
+            header_up X-BTL-Proxy-Secret {env.WITNESS_PROXY_SHARED_SECRET}
+            header_up X-BTL-Client-Cert-Verified SUCCESS
+            header_up X-BTL-Client-Cert-Identity {http.request.tls.client.san.dns_names}
+            header_up X-BTL-Client-Cert-Subject {http.request.tls.client.subject}
+        }
+    }
+
+    handle {
+        respond "Not Found" 404
+    }
+}

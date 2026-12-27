@@ -1,0 +1,86 @@
+# Isolated Phase 21 Validation Stack (PostgreSQL 16 + Authority + Witness + Caddy mTLS)
+# Synthetic data only. Do NOT run against live demo SQLite databases.
+
+services:
+  authority-test-db:
+    image: postgres:16-alpine
+    container_name: btl-test-authority-db
+    environment:
+      POSTGRES_USER: ${TEST_AUTH_PG_USER:-btl_test_auth}
+      POSTGRES_PASSWORD: ${TEST_AUTH_PG_PASSWORD:?Set TEST_AUTH_PG_PASSWORD}
+      POSTGRES_DB: ${TEST_AUTH_PG_DB:-btl_test_authority}
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth_test_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEST_AUTH_PG_USER:-btl_test_auth} -d ${TEST_AUTH_PG_DB:-btl_test_authority}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  witness-test-db:
+    image: postgres:16-alpine
+    container_name: btl-test-witness-db
+    environment:
+      POSTGRES_USER: ${TEST_WIT_PG_USER:-btl_test_witness}
+      POSTGRES_PASSWORD: ${TEST_WIT_PG_PASSWORD:?Set TEST_WIT_PG_PASSWORD}
+      POSTGRES_DB: ${TEST_WIT_PG_DB:-btl_test_witness}
+    ports:
+      - "5434:5432"
+    volumes:
+      - wit_test_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEST_WIT_PG_USER:-btl_test_witness} -d ${TEST_WIT_PG_DB:-btl_test_witness}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  witness-test-api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: btl-test-witness-api
+    depends_on:
+      witness-test-db:
+        condition: service_healthy
+    environment:
+      WITNESS_ENV: production
+      WITNESS_MTLS_REQUIRED: "true"
+      WITNESS_TRUST_PROXY_MTLS_HEADERS: "true"
+      WITNESS_PROXY_SHARED_SECRET: ${TEST_WITNESS_PROXY_SECRET:?Set TEST_WITNESS_PROXY_SECRET}
+      TRUSTED_AUTHORITY_CERT_IDENTITY: authority.local
+      WITNESS_SHARED_SECRET: ${TEST_WITNESS_SHARED_SECRET:?Set TEST_WITNESS_SHARED_SECRET}
+      TRUSTED_AUTHORITY_PUBLIC_KEY_HEX: ${TEST_AUTHORITY_PUBLIC_KEY_HEX:?Set TEST_AUTHORITY_PUBLIC_KEY_HEX}
+      WITNESS_DATABASE_URL: postgresql+psycopg2://${TEST_WIT_PG_USER:-btl_test_witness}:${TEST_WIT_PG_PASSWORD}@witness-test-db:5432/${TEST_WIT_PG_DB:-btl_test_witness}
+    command: ["uvicorn", "witness.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    expose:
+      - "8001"
+
+  authority-test-api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: btl-test-authority-api
+    depends_on:
+      authority-test-db:
+        condition: service_healthy
+      witness-test-api:
+        condition: service_started
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      WITNESS_BASE_URL: https://witness.local
+      WITNESS_MTLS_ENABLED: "true"
+      WITNESS_TLS_CA_BUNDLE: /etc/btl/certs/ca.crt
+      AUTHORITY_TLS_CERT_PATH: /etc/btl/certs/authority.crt
+      AUTHORITY_TLS_KEY_PATH: /etc/btl/certs/authority.key
+      WITNESS_TLS_EXPECTED_IDENTITY: witness.local
+      WITNESS_SHARED_SECRET: ${TEST_WITNESS_SHARED_SECRET:?Set TEST_WITNESS_SHARED_SECRET}
+      DATABASE_URL: postgresql+psycopg2://${TEST_AUTH_PG_USER:-btl_test_auth}:${TEST_AUTH_PG_PASSWORD}@authority-test-db:5432/${TEST_AUTH_PG_DB:-btl_test_authority}
+    ports:
+      - "8100:8000"
+
+volumes:
+  auth_test_pg:
+  wit_test_pg:

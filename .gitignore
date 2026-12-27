@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.log
+
+# Databases & local backups
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+backups/
+witness/backups/
+
+# Private keys, certificates & keystores
+*.pem
+*.key
+*keystore*.json
+.dev_ed25519_key.json
+.dev_witness_ed25519_key.json
+.dev_authority_keystore.json
+.dev_witness_keystore.json
+witness/.dev_witness_ed25519_key.json
+
+# Environment files (allow safe example templates only)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Node / Next.js / Tests
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# OS
+.DS_Store
+Thumbs.db

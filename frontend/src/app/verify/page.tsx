@@ -1,0 +1,764 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Download,
+  FileCheck2,
+  GitCommitHorizontal,
+  KeyRound,
+  Loader2,
+  QrCode,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
+  WifiOff,
+} from "lucide-react";
+import { api, AuditSummary, RecordQrJson, VerifyResponse } from "@/lib/api";
+import {
+  OfflineVerificationResult,
+  verifyProofBundleOffline,
+} from "@/lib/offlineVerifier";
+import { parseQrVerificationInput } from "@/lib/qrHelper";
+import { HashPill } from "@/components/HashPill";
+import { StatusBadge } from "@/components/StatusBadge";
+import { VerifiedCertificate } from "@/components/VerifiedCertificate";
+import { useLanguage } from "@/lib/i18n";
+
+function VerifyContent() {
+  const { t } = useLanguage();
+  const searchParams = useSearchParams();
+  const initialRecord = searchParams.get("record") || "";
+  const initialHash = searchParams.get("hash") || "";
+
+  const [recordNumber, setRecordNumber] = useState(initialRecord);
+  const [documentHash, setDocumentHash] = useState(initialHash);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<VerifyResponse | null>(null);
+
+  const [mode, setMode] = useState<"online" | "offline">("online");
+  const [bundleText, setBundleText] = useState("");
+  const [trustedAuthPub, setTrustedAuthPub] = useState("");
+  const [trustedWitnessPub, setTrustedWitnessPub] = useState("");
+  const [pinStatus, setPinStatus] = useState<string | null>(null);
+  const [offlineResult, setOfflineResult] = useState<OfflineVerificationResult | null>(null);
+  const [offlineBusy, setOfflineBusy] = useState(false);
+  const [certQr, setCertQr] = useState<RecordQrJson | null>(null);
+  const [certAudit, setCertAudit] = useState<AuditSummary | null>(null);
+  const [certTimestamp, setCertTimestamp] = useState<string>("");
+  const [certLoading, setCertLoading] = useState(false);
+  const [qrUrlInput, setQrUrlInput] = useState("");
+
+  useEffect(() => {
+    try {
+      const savedAuth = localStorage.getItem("btl_trusted_authority_pub") || "";
+      const savedWit = localStorage.getItem("btl_trusted_witness_pub") || "";
+      if (savedAuth) setTrustedAuthPub(savedAuth);
+      if (savedWit) setTrustedWitnessPub(savedWit);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handlePinLiveKeys = async () => {
+    setPinStatus(null);
+    try {
+      const summary = await api.getAuditSummary();
+      const authKey = summary.public_key_hex || "";
+      const witKey = summary.latest_witnessed_checkpoint?.witness_public_key_hex || "";
+      setTrustedAuthPub(authKey);
+      setTrustedWitnessPub(witKey);
+      try {
+        localStorage.setItem("btl_trusted_authority_pub", authKey);
+        if (witKey) localStorage.setItem("btl_trusted_witness_pub", witKey);
+      } catch {
+        // ignore storage errors
+      }
+      setPinStatus(
+        witKey ? t.pinSuccessBoth : t.pinSuccessAuthOnly
+      );
+    } catch (err) {
+      setPinStatus(
+        err instanceof Error
+          ? `${t.pinErrorPrefix} (${err.message}).`
+          : t.pinErrorPrefix
+      );
+    }
+  };
+
+  const handleRunOfflineVerify = async (jsonStr?: string) => {
+    const raw = jsonStr ?? bundleText;
+    if (!raw.trim()) return;
+    setOfflineBusy(true);
+    try {
+      const res = await verifyProofBundleOffline(raw, {
+        trustedAuthorityPubHex: trustedAuthPub,
+        trustedWitnessPubHex: trustedWitnessPub,
+      });
+      setOfflineResult(res);
+    } finally {
+      setOfflineBusy(false);
+    }
+  };
+
+  const handleDownloadProofBundle = async (recNum: string) => {
+    setError(null);
+    try {
+      const bundle = await api.getProofBundle(recNum);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${recNum}.btl-proof.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `${err.message} — Sign in as an authorized department officer to export unredacted proof bundles.`
+          : "Sign in as an authorized department officer to export unredacted proof bundles."
+      );
+    }
+  };
+
+  const handleLoadCurrentBundleToOffline = async (recNum: string) => {
+    setError(null);
+    try {
+      const bundle = await api.getProofBundle(recNum);
+      const pretty = JSON.stringify(bundle, null, 2);
+      setBundleText(pretty);
+      setMode("offline");
+      await handleRunOfflineVerify(pretty);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `${err.message} — Sign in as an authorized department officer to export unredacted proof bundles, or upload a saved .btl-proof.json file in Verify Offline.`
+          : "Failed to export proof bundle"
+      );
+    }
+  };
+
+  const handleGenerateCertificate = async (recNum: string) => {
+    setCertLoading(true);
+    setError(null);
+    try {
+      const [qr, summary] = await Promise.all([
+        api.getRecordQr(recNum),
+        api.getAuditSummary().catch(() => null),
+      ]);
+      setCertQr(qr);
+      setCertAudit(summary);
+      setCertTimestamp(new Date().toISOString());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate certificate");
+    } finally {
+      setCertLoading(false);
+    }
+  };
+
+  const runVerification = useCallback(async (rec: string, hash: string) => {
+    if (!rec.trim() && !hash.trim()) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.verifyRecord({
+        record_number: rec.trim() || undefined,
+        document_hash: hash.trim() || undefined,
+      });
+      setResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Verification request failed");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initialRecord || initialHash) {
+      const qs = new URLSearchParams();
+      if (initialRecord) qs.set("record", initialRecord);
+      if (initialHash) qs.set("hash", initialHash);
+      const parsed = parseQrVerificationInput(`?${qs.toString()}`);
+      if (!parsed.ok) {
+        setError(parsed.error || "Invalid QR verification URL parameters.");
+        return;
+      }
+      runVerification(parsed.recordNumber || "", parsed.documentHash || "");
+    }
+  }, [initialRecord, initialHash, runVerification]);
+
+  const handleQrUrlSubmit = async () => {
+    setError(null);
+    const parsed = parseQrVerificationInput(qrUrlInput);
+    if (!parsed.ok) {
+      setError(parsed.error || "Invalid QR URL.");
+      return;
+    }
+    const rec = parsed.recordNumber || "";
+    const h = parsed.documentHash || "";
+    setRecordNumber(rec);
+    setDocumentHash(h);
+    await runVerification(rec, h);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    runVerification(recordNumber, documentHash);
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8 animate-fade-in-up">
+      <div className="no-print border-b border-slate-200 pb-6">
+        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-600">
+          <FileCheck2 className="h-4 w-4" />
+          {t.verifyPortalBadge}
+        </div>
+        <h1 className="mt-1 text-2xl font-bold text-[#0A2540] sm:text-3xl">
+          {t.verifyTitle}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {t.verifySub}
+        </p>
+
+        <div className="mt-4 inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setMode("online")}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              mode === "online"
+                ? "bg-[#0A2540] text-white shadow-xs"
+                : "text-slate-600 hover:text-[#0A2540]"
+            }`}
+          >
+            <Search className="h-3.5 w-3.5" />
+            {t.verifyOnlineTab}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("offline")}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              mode === "offline"
+                ? "bg-teal-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-[#0A2540]"
+            }`}
+          >
+            <WifiOff className="h-3.5 w-3.5" />
+            {t.verifyOfflineTab}
+          </button>
+        </div>
+      </div>
+
+      {mode === "offline" && (
+        <div className="mt-8 space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#0A2540]">
+                <KeyRound className="h-4 w-4 text-teal-600" />
+                {t.trustedAnchorsHeading}
+              </div>
+              <button
+                type="button"
+                onClick={handlePinLiveKeys}
+                className="rounded-lg border border-teal-600 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50"
+              >
+                {t.pinKeysBtn}
+              </button>
+            </div>
+            {pinStatus && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
+                {pinStatus}
+              </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {t.trustedAuthPubLabel}
+                </label>
+                <input
+                  type="text"
+                  value={trustedAuthPub}
+                  onChange={(e) => {
+                    setTrustedAuthPub(e.target.value);
+                    try {
+                      localStorage.setItem("btl_trusted_authority_pub", e.target.value);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  placeholder={t.trustedAuthPubPlaceholder}
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-xs focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {t.trustedWitnessPubLabel}
+                </label>
+                <input
+                  type="text"
+                  value={trustedWitnessPub}
+                  onChange={(e) => {
+                    setTrustedWitnessPub(e.target.value);
+                    try {
+                      localStorage.setItem("btl_trusted_witness_pub", e.target.value);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  placeholder={t.trustedWitnessPubPlaceholder}
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-xs focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-bold text-[#0A2540]">
+                {t.uploadOrPasteLabel}
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <Upload className="h-3.5 w-3.5" />
+                {t.offlineUploadBtn}
+                <input
+                  type="file"
+                  accept=".json,.btl-proof.json,application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const text = await file.text();
+                    setBundleText(text);
+                    await handleRunOfflineVerify(text);
+                  }}
+                />
+              </label>
+            </div>
+            <textarea
+              rows={8}
+              value={bundleText}
+              onChange={(e) => setBundleText(e.target.value)}
+              placeholder={t.bundleTextareaPlaceholder}
+              className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs focus:border-teal-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={offlineBusy || !bundleText.trim()}
+              onClick={() => handleRunOfflineVerify()}
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-500 disabled:opacity-60"
+            >
+              {offlineBusy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {t.runningWebCryptoMsg}
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="h-4 w-4" />
+                  {t.offlineVerifyBtn}
+                </>
+              )}
+            </button>
+          </div>
+
+          {offlineResult && (
+            <div
+              className={`rounded-2xl border p-6 shadow-sm space-y-4 ${
+                offlineResult.verdict === "VALID"
+                  ? "border-teal-300 bg-teal-50/70"
+                  : offlineResult.verdict === "INVALID"
+                    ? "border-rose-300 bg-rose-50/70"
+                    : "border-amber-300 bg-amber-50/70"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[#0A2540]">
+                  {t.offlineVerdictTitle}
+                </h2>
+                <StatusBadge
+                  status={
+                    offlineResult.verdict === "VALID"
+                      ? "VALID"
+                      : offlineResult.verdict === "INVALID"
+                        ? "INVALID"
+                        : "INCOMPLETE / UNTRUSTED"
+                  }
+                  variant={
+                    offlineResult.verdict === "VALID"
+                      ? "teal"
+                      : offlineResult.verdict === "INVALID"
+                        ? "red"
+                        : "amber"
+                  }
+                />
+              </div>
+              <p className="text-sm text-slate-700">{offlineResult.summary}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {offlineResult.checks.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between font-bold text-[#0A2540]">
+                      <span>{c.label}</span>
+                      <span
+                        className={
+                          c.state === "PASS"
+                            ? "text-teal-600"
+                            : c.state === "FAIL"
+                              ? "text-rose-600"
+                              : "text-amber-600"
+                        }
+                      >
+                        {c.state}
+                      </span>
+                    </div>
+                    <p className="text-slate-600">{c.detail}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white/80 px-3.5 py-2.5 text-xs text-slate-600">
+                <strong>{t.offlineLimitationsLabel}</strong> {t.offlineLimitationsBody}{" "}
+                {offlineResult.recordSummary?.checkpoint_timestamp
+                  ? `(${offlineResult.recordSummary.checkpoint_timestamp})`
+                  : ""}
+                .
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {mode === "online" && (
+      <>
+
+      <form
+        onSubmit={handleSubmit}
+        className="no-print mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
+      >
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+          <label
+            htmlFor="qr-url-input"
+            className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#0A2540]"
+          >
+            <QrCode className="h-3.5 w-3.5 text-teal-600" />
+            {t.qrUrlLabel}
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="qr-url-input"
+              type="text"
+              value={qrUrlInput}
+              onChange={(e) => setQrUrlInput(e.target.value)}
+              placeholder={t.qrUrlPlaceholder}
+              className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs focus:border-teal-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleQrUrlSubmit}
+              className="rounded-xl bg-[#0A2540] px-4 py-2 text-xs font-semibold text-white hover:bg-[#103559]"
+            >
+              {t.qrParseBtn}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="verify-record-number"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              {t.recordNumberLabel}
+            </label>
+            <input
+              id="verify-record-number"
+              type="text"
+              value={recordNumber}
+              onChange={(e) => setRecordNumber(e.target.value)}
+              placeholder="e.g. BTL-2026-000001"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="verify-doc-hash"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
+              {t.docHashLabel}
+            </label>
+            <input
+              id="verify-doc-hash"
+              type="text"
+              value={documentHash}
+              onChange={(e) => setDocumentHash(e.target.value)}
+              placeholder={t.docHashPlaceholder}
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+            />
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-500 disabled:opacity-60"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {t.verifyingProofsMsg}
+            </>
+          ) : (
+            <>
+              <Search className="h-4 w-4" />
+              {t.verifyAuthBtn}
+            </>
+          )}
+        </button>
+      </form>
+
+      {result && (
+        <div className={`mt-8 space-y-6 ${certQr ? "no-print" : ""}`}>
+          <div
+            className={`rounded-2xl border p-6 shadow-sm ${
+              result.verified
+                ? "border-teal-300 bg-teal-50/60"
+                : "border-rose-300 bg-rose-50/60"
+            }`}
+          >
+            <div className="flex items-start gap-4">
+              {result.verified ? (
+                <ShieldCheck className="h-9 w-9 shrink-0 text-teal-600" />
+              ) : (
+                <ShieldAlert className="h-9 w-9 shrink-0 text-rose-600" />
+              )}
+              <div className="flex-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-lg font-bold text-[#0A2540]">
+                    {result.verified ? t.docVerifiedTitle : t.verifyFailedTitle}
+                  </h2>
+                  <StatusBadge
+                    status={result.verified ? t.cryptoValidBadge : t.invalidNotFoundBadge}
+                    variant={result.verified ? "teal" : "red"}
+                  />
+                </div>
+                <p className="mt-1 text-sm text-slate-700">{result.reason}</p>
+
+                {result.superseded_by && (
+                  <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    <strong>{t.versionNoticeLabel}</strong>{" "}
+                    <span className="font-semibold">{result.latest_version_action}</span>{" "}
+                    (
+                    <a
+                      href={`/verify?record=${encodeURIComponent(result.superseded_by)}`}
+                      className="font-mono font-bold underline"
+                    >
+                      {result.superseded_by}
+                    </a>
+                    ).
+                  </div>
+                )}
+
+                <div className="mt-3 rounded-xl border border-slate-200 bg-white/80 px-3.5 py-2 text-xs text-slate-600">
+                  <strong>{t.scopeOfVerificationLabel}</strong> {result.integrity_disclaimer}
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  {[
+                    { label: t.checkSigHash, ok: result.signature_valid },
+                    { label: t.checkMerkle, ok: result.merkle_inclusion_valid },
+                    { label: t.checkChain, ok: result.chain_link_valid },
+                  ].map((check) => (
+                    <div
+                      key={check.label}
+                      className="flex items-center gap-2 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold shadow-xs"
+                    >
+                      <CheckCircle2
+                        className={`h-4 w-4 ${check.ok ? "text-teal-600" : "text-rose-500"}`}
+                      />
+                      <span>{check.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {result.record && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <span className="font-mono text-xs font-semibold text-teal-600">
+                    {result.record.record_number} ({t.logIndexLabel} #{result.record.log_index})
+                  </span>
+                  <h3 className="text-lg font-bold text-[#0A2540]">{result.record.title}</h3>
+                </div>
+                <StatusBadge status={result.record.category} variant="navy" />
+              </div>
+
+              <div className="no-print flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadProofBundle(result.record!.record_number)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0A2540] hover:bg-slate-100"
+                >
+                  <Download className="h-3.5 w-3.5 text-teal-600" />
+                  {t.downloadBundleBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLoadCurrentBundleToOffline(result.record!.record_number)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500"
+                >
+                  <WifiOff className="h-3.5 w-3.5" />
+                  {t.offlineVerifyBtn}
+                </button>
+                {result.verified && (
+                  <button
+                    type="button"
+                    disabled={certLoading}
+                    onClick={() => handleGenerateCertificate(result.record!.record_number)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A2540] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#103559] disabled:opacity-60"
+                  >
+                    <Award className="h-3.5 w-3.5 text-teal-300" />
+                    {certLoading ? t.generatingCertMsg : t.generateCertBtn}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <span className="text-xs font-semibold text-slate-500">{t.deptLabel}</span>
+                  <p className="font-medium text-[#0A2540]">{result.record.department}</p>
+                </div>
+                <div>
+                  <span className="text-xs font-semibold text-slate-500">{t.issuedByLabel}</span>
+                  <p className="font-medium text-[#0A2540]">{result.record.issued_by}</p>
+                </div>
+                {result.record.recipient_name ? (
+                  <div>
+                    <span className="text-xs font-semibold text-slate-500">{t.recipientLabel}</span>
+                    <p className="font-medium text-[#0A2540]">{result.record.recipient_name}</p>
+                  </div>
+                ) : result.record.recipient_redacted ? (
+                  <div>
+                    <span className="text-xs font-semibold text-slate-500">{t.recipientProtectedLabel}</span>
+                    <p className="font-medium text-slate-600 italic">
+                      {t.recipientRedactedNote}
+                    </p>
+                  </div>
+                ) : null}
+                <div>
+                  <span className="text-xs font-semibold text-slate-500">{t.anchoredAtLabel}</span>
+                  <p className="font-medium text-[#0A2540]">
+                    {new Date(result.record.created_at).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-xs font-semibold text-slate-500">{t.summaryLabel}</span>
+                <p className="mt-1 text-sm leading-relaxed text-slate-700">
+                  {result.record.summary}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-2">
+                <HashPill label="Document SHA-256" value={result.record.document_hash} />
+                <HashPill label="Current Merkle Root" value={result.current_merkle_root} />
+                <HashPill label="Ed25519 Public Key" value={result.record.public_key_hex} />
+              </div>
+
+              {result.merkle_proof.length > 0 && (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#0A2540]">
+                    <GitCommitHorizontal className="h-4 w-4 text-teal-600" />
+                    {t.merkleInclusionTitle} ({result.merkle_proof.length} {t.siblingStepsLabel})
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {result.merkle_proof.map((step, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-700"
+                      >
+                        <span className="rounded bg-[#0A2540] px-2 py-0.5 text-[11px] font-semibold uppercase text-white">
+                          {step.position}
+                        </span>
+                        <span className="break-all">{step.hash}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {result?.verified && certQr && (
+        <VerifiedCertificate
+          verifyResult={result}
+          qrData={certQr}
+          auditSummary={certAudit}
+          verifiedAt={certTimestamp}
+          onClose={() => setCertQr(null)}
+        />
+      )}
+      </>
+      )}
+
+      {/* Bilingual Plain-Language Cryptographic Guide */}
+      <section className="no-print mt-12 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#0A2540]">
+          <BookOpen className="h-4 w-4 text-teal-600" />
+          {t.cryptoGuideTitle}
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {[
+            [t.guideHashQ, t.guideHashA],
+            [t.guideSigQ, t.guideSigA],
+            [t.guideMerkleQ, t.guideMerkleA],
+            [t.guideWitnessQ, t.guideWitnessA],
+            [t.guideOfflineQ, t.guideOfflineA],
+            [t.guideFreshnessQ, t.guideFreshnessA],
+            [t.guideValidMeansQ, t.guideValidMeansA],
+            [t.guideValidNotMeansQ, t.guideValidNotMeansA],
+          ].map(([q, a]) => (
+            <div key={q} className="rounded-xl border border-slate-100 bg-slate-50 p-4 space-y-1">
+              <h3 className="text-xs font-bold text-[#0A2540]">{q}</h3>
+              <p className="text-xs leading-relaxed text-slate-600">{a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default function VerifyPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-slate-500">
+          Loading verification portal...
+        </div>
+      }
+    >
+      <VerifyContent />
+    </Suspense>
+  );
+}

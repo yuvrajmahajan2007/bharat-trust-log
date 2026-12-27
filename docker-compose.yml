@@ -1,0 +1,121 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bharat-trust-log-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-btl_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-btl_secure_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bharat_trust_log}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-btl_user} -d ${POSTGRES_DB:-bharat_trust_log}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  witness-postgres:
+    image: postgres:16-alpine
+    container_name: bharat-trust-log-witness-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${WITNESS_POSTGRES_USER:-btl_witness_user}
+      POSTGRES_PASSWORD: ${WITNESS_POSTGRES_PASSWORD:-btl_witness_secure_password}
+      POSTGRES_DB: ${WITNESS_POSTGRES_DB:-bharat_trust_log_witness}
+    ports:
+      - "5433:5432"
+    volumes:
+      - witness_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${WITNESS_POSTGRES_USER:-btl_witness_user} -d ${WITNESS_POSTGRES_DB:-bharat_trust_log_witness}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  witness:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: bharat-trust-log-witness
+    restart: unless-stopped
+    depends_on:
+      witness-postgres:
+        condition: service_healthy
+    command: ["uvicorn", "witness.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      WITNESS_ENV: ${WITNESS_ENV:-development}
+      WITNESS_DATABASE_URL: postgresql+psycopg2://${WITNESS_POSTGRES_USER:-btl_witness_user}:${WITNESS_POSTGRES_PASSWORD:-btl_witness_secure_password}@witness-postgres:5432/${WITNESS_POSTGRES_DB:-bharat_trust_log_witness}
+      WITNESS_SHARED_SECRET: ${WITNESS_SHARED_SECRET:-btl-dev-witness-shared-secret-change-in-prod}
+      TRUSTED_AUTHORITY_PUBLIC_KEY_HEX: ${ED25519_PUBLIC_KEY_HEX:-}
+      WITNESS_ED25519_PRIVATE_KEY_HEX: ${WITNESS_ED25519_PRIVATE_KEY_HEX:-}
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: bharat-trust-log-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      witness:
+        condition: service_healthy
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    environment:
+      APP_NAME: Bharat Trust Log API
+      APP_ENV: ${APP_ENV:-development}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-btl_user}:${POSTGRES_PASSWORD:-btl_secure_password}@postgres:5432/${POSTGRES_DB:-bharat_trust_log}
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      PUBLIC_VERIFY_BASE_URL: http://localhost:3000/verify
+      WITNESS_BASE_URL: http://witness:8001
+      ALLOW_INSECURE_HTTP_WITNESS: "true"
+      WITNESS_SHARED_SECRET: ${WITNESS_SHARED_SECRET:-btl-dev-witness-shared-secret-change-in-prod}
+      ED25519_PRIVATE_KEY_HEX: ${ED25519_PRIVATE_KEY_HEX:-}
+      ED25519_PUBLIC_KEY_HEX: ${ED25519_PUBLIC_KEY_HEX:-}
+      WITNESS_PUBLIC_KEY_HEX: ${WITNESS_PUBLIC_KEY_HEX:-}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    container_name: bharat-trust-log-web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  postgres_data:
+  witness_postgres_data:

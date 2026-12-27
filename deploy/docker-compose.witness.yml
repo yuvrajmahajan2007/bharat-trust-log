@@ -1,0 +1,53 @@
+services:
+  witness-db:
+    image: postgres:16-alpine
+    container_name: btl-witness-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${WITNESS_POSTGRES_USER:-btl_witness_user}
+      POSTGRES_PASSWORD: ${WITNESS_POSTGRES_PASSWORD:?Set WITNESS_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${WITNESS_POSTGRES_DB:-btl_witness}
+    volumes:
+      - witness_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${WITNESS_POSTGRES_USER:-btl_witness_user} -d ${WITNESS_POSTGRES_DB:-btl_witness}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  witness-api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: btl-witness-api
+    restart: unless-stopped
+    depends_on:
+      witness-db:
+        condition: service_healthy
+    env_file:
+      - ../backend/.env.witness
+    environment:
+      WITNESS_ENV: production
+      WITNESS_DATABASE_URL: postgresql+psycopg2://${WITNESS_POSTGRES_USER:-btl_witness_user}:${WITNESS_POSTGRES_PASSWORD}@witness-db:5432/${WITNESS_POSTGRES_DB:-btl_witness}
+    command: ["uvicorn", "witness.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    expose:
+      - "8001"
+
+  witness-tls-proxy:
+    image: caddy:2-alpine
+    container_name: btl-witness-tls
+    restart: unless-stopped
+    depends_on:
+      - witness-api
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile.witness:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  witness_pg_data:
+  caddy_data:
+  caddy_config:

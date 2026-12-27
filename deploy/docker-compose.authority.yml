@@ -1,0 +1,50 @@
+services:
+  authority-db:
+    image: postgres:16-alpine
+    container_name: btl-authority-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${AUTH_POSTGRES_USER:-btl_auth_user}
+      POSTGRES_PASSWORD: ${AUTH_POSTGRES_PASSWORD:?Set AUTH_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${AUTH_POSTGRES_DB:-bharat_trust_log}
+    volumes:
+      - authority_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUTH_POSTGRES_USER:-btl_auth_user} -d ${AUTH_POSTGRES_DB:-bharat_trust_log}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  authority-api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: btl-authority-api
+    restart: unless-stopped
+    depends_on:
+      authority-db:
+        condition: service_healthy
+    env_file:
+      - ../backend/.env.authority
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+psycopg2://${AUTH_POSTGRES_USER:-btl_auth_user}:${AUTH_POSTGRES_PASSWORD}@authority-db:5432/${AUTH_POSTGRES_DB:-bharat_trust_log}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: btl-frontend
+    restart: unless-stopped
+    depends_on:
+      - authority-api
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://authority.example.gov.in/api/v1}
+    ports:
+      - "3000:3000"
+
+volumes:
+  authority_pg_data:
