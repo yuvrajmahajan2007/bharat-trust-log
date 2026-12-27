@@ -290,9 +290,9 @@ Measured via `backend/tests/benchmark_sprint5.py` (isolated SQLite `TestClient` 
 - [Sprint 6 Grand Finale Demo Script](docs/hackathon/SPRINT_6_GRAND_FINALE_DEMO_SCRIPT.md)
 - [Sprint 6 Pre-Demo Checklist](docs/hackathon/SPRINT_6_PRE_DEMO_CHECKLIST.md)
 
-### Known Limitations & Production Blockers (Not Yet Deployed)
-1. **Live PostgreSQL 16 Cluster Validation:** Alembic migrations exist, but `test_postgresql_live_migration_and_write` skips locally without PostgreSQL 16 / Docker.
-2. **Two-Host Cross-Network HTTPS + mTLS Deployment:** Tested in local integration suites, not yet across two physically separate hosts.
+### Known Limitations & Production Blockers
+1. **PostgreSQL Deployment (Resolved for Cloud Prototype):** Live cloud PostgreSQL deployment on **Neon** (with Alembic migrations) is active in the prototype; self-hosted PostgreSQL 16 Docker cluster validation remains for government production pilots.
+2. **Two-Host Authority + Witness HTTPS Deployment (Resolved for Cloud Prototype):** Separate cloud-hosted Authority and Independent Witness services communicating over HTTPS + HMAC-SHA256 are live on **Render**; mutual TLS (mTLS) across government network hosts remains for production pilots.
 3. **External KMS/HSM Private-Key Custody:** `KeyProvider` abstraction is implemented; production requires an external KMS/HSM provider.
 4. **Departmental SSO / OIDC Integration:** Local scrypt RBAC is implemented; government pilots require e-Pramaan / departmental OIDC.
 5. **Independent Third-Party Security Audit** and **Proof-Bundle Tree Caching** at scale.
