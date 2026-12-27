@@ -5,6 +5,7 @@ import { Activity, AlertTriangle, Database, GitBranch, Info, KeyRound, RefreshCw
 import { api, AuditSummary, HealthResponse } from "@/lib/api";
 import { HashPill } from "@/components/HashPill";
 import { Rfc9162Inspector } from "@/components/Rfc9162Inspector";
+import { CryptographicAttackSimulator } from "@/components/CryptographicAttackSimulator";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
@@ -600,6 +601,12 @@ export default function AuditorDashboardPage() {
           <Rfc9162Inspector
             totalRecords={summary.total_records}
             activeLogId={summary.latest_authority_checkpoint?.log_id}
+          />
+
+          {/* Read-Only Cryptographic Attack Simulator (Dry-Run) */}
+          <CryptographicAttackSimulator
+            latestRecordNumber={summary.latest_record_number}
+            latestCheckpoint={summary.latest_authority_checkpoint}
           />
 
           {/* Safe Demonstration Data Management (Department Admin only) */}
