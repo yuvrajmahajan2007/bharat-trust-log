@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.record import AuditEvent
 from app.models.user import User
@@ -54,9 +55,24 @@ def _to_user_public(user: User) -> UserPublic:
     )
 
 
+def _cookie_security_attrs(request: Request) -> tuple[str, bool]:
+    """Use SameSite=None; Secure on HTTPS/non-local deployments; Lax on local HTTP."""
+    settings = get_settings()
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    is_https = (
+        request.url.scheme == "https"
+        or forwarded_proto == "https"
+        or settings.APP_ENV.strip().lower() not in {"development", "dev", "local", "test"}
+    )
+    if is_https:
+        return "none", True
+    return "lax", False
+
+
 @router.post("/login", response_model=LoginResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> LoginResponse:
@@ -86,12 +102,13 @@ def login(
     )
     db.commit()
 
+    cookie_samesite, cookie_secure = _cookie_security_attrs(request)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=raw_token,
         httponly=True,
-        samesite="lax",
-        secure=False,
+        samesite=cookie_samesite,
+        secure=cookie_secure,
         max_age=1800,
     )
     return LoginResponse(
@@ -120,7 +137,13 @@ def logout(
         )
     )
     db.commit()
-    response.delete_cookie(key=SESSION_COOKIE_NAME)
+    cookie_samesite, cookie_secure = _cookie_security_attrs(request)
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        httponly=True,
+        samesite=cookie_samesite,
+        secure=cookie_secure,
+    )
     return {"status": "logged_out"}
 
 

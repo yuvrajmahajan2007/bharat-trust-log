@@ -24,7 +24,11 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 20
     DB_POOL_TIMEOUT: int = 30
     DB_POOL_RECYCLE: int = 1800
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://btl-web-cop4.onrender.com",
+    ]
 
     KEY_PROVIDER: str = "local_dev"
     ED25519_PRIVATE_KEY_HEX: str = ""

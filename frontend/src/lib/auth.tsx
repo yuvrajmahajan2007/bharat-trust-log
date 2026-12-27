@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, setStoredAuthToken } from "@/lib/api";
 
 export interface AuthUser {
   id: string;
@@ -51,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (username: string, password: string) => {
     const res = await api.login(username, password);
+    setStoredAuthToken(res.access_token);
     setUser(res.user);
     return res.user;
   };
@@ -59,6 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.logout();
     } finally {
+      setStoredAuthToken(null);
       setUser(null);
     }
   };
