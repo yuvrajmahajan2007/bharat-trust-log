@@ -1,0 +1,77 @@
+services:
+  # 1. Independent Witness Service
+  - type: web
+    name: btl-witness
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn witness.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: WITNESS_ENV
+        value: staging
+      - key: WITNESS_MTLS_REQUIRED
+        value: "false"
+      - key: WITNESS_DATABASE_URL
+        sync: false
+      - key: WITNESS_ED25519_PRIVATE_KEY_HEX
+        sync: false
+      - key: TRUSTED_AUTHORITY_PUBLIC_KEY_HEX
+        sync: false
+      - key: WITNESS_SHARED_SECRET
+        sync: false
+
+  # 2. Authority Backend API
+  - type: web
+    name: btl-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: APP_NAME
+        value: Bharat Trust Log API
+      - key: APP_ENV
+        value: staging
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PUBLIC_VERIFY_BASE_URL
+        sync: false
+      - key: ED25519_PRIVATE_KEY_HEX
+        sync: false
+      - key: ED25519_PUBLIC_KEY_HEX
+        sync: false
+      - key: WITNESS_BASE_URL
+        sync: false
+      - key: WITNESS_PUBLIC_KEY_HEX
+        sync: false
+      - key: WITNESS_SHARED_SECRET
+        sync: false
+      - key: DEMO_USER_PASSWORD
+        sync: false
+
+  # 3. Next.js Frontend
+  - type: web
+    name: btl-web
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    startCommand: npm run start -- -p $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
