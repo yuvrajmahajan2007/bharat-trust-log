@@ -1,22 +1,56 @@
-# Bharat Trust Log
+# Bharat Trust Log — National Transparency Registry (Prototype)
 
-**A National Transparency Log for Government Records**
+**Unstop Round 2 Submission — Tamper-Evident Government Record Transparency Log**
 
-> **Prototype Disclaimer:** Bharat Trust Log is an independently developed proof-of-concept prototype using synthetic data only. It is **not** officially approved, certified, deployed, or integrated with any government department.
+> **Prototype Disclaimer:** Synthetic demonstration data only. Not an official government portal or certified registry.
+
+---
+
+## Live Deployment & Demo Access (Unstop Round 2)
+
+| Component | URL / Details |
+| :--- | :--- |
+| **Live Web Frontend** | https://btl-web-cop4.onrender.com |
+| **Live Independent Witness Node** | https://btl-witness.onrender.com |
+| **Sample Verified Records** | `BTL-2026-000007`, `BTL-2026-000008` (Checkpoints up to `CP#3`, `tree_size=8`) |
+
+### Demo Credentials (RBAC)
+- **Issuing Officer:** `officer.revenue` / `BharatTrust@2027`
+- **Independent Auditor:** `auditor.demo` / `BharatTrust@2027`
+
+### Team
+- **Yuvraj Prafulla Mahajan** (Team Leader)
+- **Yash Chaudhari**
+- **Rohan Mahajan**
+- **Yash Patil**
 
 ---
 
 ## Problem Statement & Proposed Solution
 
 - **Problem:** Citizens, banks, and oversight auditors lack a fast, privacy-preserving mechanism to verify whether a government certificate, land extract, licence, or RTI reply is authentic—or whether a database record was silently altered, backdated, or deleted. Placing citizen records on a public blockchain introduces consensus overhead and risks exposing personal data.
-- **Proposed Solution:** Bharat Trust Log adapts Certificate-Transparency-style cryptography (**SHA-256** canonical hashing, **Ed25519** signatures, **Merkle Tree** inclusion proofs, **RFC 9162** consistency proofs, and an **Independent Witness**) to provide mathematical tamper-evidence, rollback/split-view detection, and **in-browser offline verification** without tokens or mining.
+- **Proposed Solution:** Bharat Trust Log adapts Certificate-Transparency-style cryptography (**SHA-256** salted canonical hashing, **Ed25519** signatures, **Merkle Tree** inclusion proofs, **RFC 9162** consistency proofs, and an **Independent Witness**) to provide mathematical tamper-evidence, rollback/split-view detection, and **in-browser offline verification** without tokens or mining.
+
+## Key Features
+
+- **SHA-256 Salted Commitments:** Deterministic canonical JSON serialization with a per-record 32-byte `commitment_salt` (kept private in the Authority DB).
+- **Ed25519 Digital Signatures:** Authority record/checkpoint signing and independent Witness acceptance receipts (`cryptography`).
+- **Merkle Tree Inclusion Proofs:** Unified RFC 9162 unbalanced Merkle Tree Hash (`0x00` leaf prefix, `0x01` internal node prefix).
+- **RFC 9162 Consistency Proofs:** Interactive `SUBPROOF` verifier on `/auditor` proving append-only log extension between checkpoints without history rewrite or forks.
+- **HMAC-Authenticated Independent Witness:** Separate FastAPI service (`backend/witness`) with its own database, HMAC-SHA256 + persistent DB nonce replay protection (`WitnessUsedNonce`), and rollback/fork rejection (`409 Conflict`).
+- **QR Code Verification:** Server-generated verification QR codes (`qrcode` + `pillow`) and in-browser QR Verification URL Helper on `/verify`.
+- **Offline WebCrypto Verification:** Zero-trust in-browser verification of `.btl-proof.json` bundles using the browser WebCrypto API (`frontend/src/lib/offlineVerifier.ts`).
+- **Bilingual UI (English / Hindi):** Full English and Unicode Hindi (`हिंदी`) interface with persisted language preference (`frontend/src/lib/i18nDict.ts`).
+- **Printable A4 Verified Certificate:** Browser-printable A4 verification certificate with embedded QR code and cryptographic proof summary (`frontend/src/components/VerifiedCertificate.tsx`).
 
 ## System Architecture & Technology Stack
 
-- **Authority Service (`backend/app`, port `8000`):** **Python + FastAPI**, **SQLAlchemy + Alembic** (SQLite dev / PostgreSQL 16 Compose), **RFC 9162 unified Merkle tree + SHA-256 salted commitments + Ed25519** (`cryptography`), QR generation (`qrcode`), and scrypt-based RBAC (`ISSUING_OFFICER`, `DEPARTMENT_ADMIN`, `AUDITOR`).
-- **Independent Witness (`backend/witness`, port `8001`):** Separate FastAPI process & separate database (`witness/witness.db`), separate Ed25519 identity, HMAC-SHA256 + persistent nonce replay protection (`WitnessUsedNonce`), rollback/fork detection (`409 Conflict`), and signed acceptance receipts.
-- **Frontend (`frontend`, port `3000`):** **Next.js 16 + React 19 + Tailwind CSS 4**, TypeScript, **browser WebCrypto API** offline verifier (`src/lib/offlineVerifier.ts`), and persisted **English / Hindi (`हिंदी`)** localization.
-- **Storage:** SQLite for the local development prototype; PostgreSQL 16 migrations prepared via Alembic (`docker-compose.yml`).
+Inspected directly from `backend/requirements.txt`, `frontend/package.json`, `docker-compose.yml`, and `render.yaml`:
+
+- **Authority Service (`backend/app`, port `8000`):** Python 3.11, **FastAPI `0.115.6`**, **Uvicorn `0.34.0`**, **SQLAlchemy `2.0.36` + Alembic `1.14.0`** (`psycopg2-binary 2.9.10`), **Pydantic `2.10.4`**, **cryptography `44.0.0`** (SHA-256, Ed25519, scrypt RBAC), **qrcode `8.0` + Pillow `11.1.0`**, **httpx `0.28.1`**.
+- **Independent Witness (`backend/witness`, port `8001`):** Separate FastAPI process & separate database (`witness/witness.db` in dev / PostgreSQL 16 in production), separate Ed25519 identity, HMAC-SHA256 + persistent nonce replay protection (`WitnessUsedNonce`), rollback/fork detection, and signed acceptance receipts.
+- **Frontend (`frontend`, port `3000`):** **Next.js `16.5.3`**, **React `19.3.1`**, **TypeScript `^5`**, **Tailwind CSS `4.3.3`**, **lucide-react `^1.94.0`**, and **browser WebCrypto API** (`src/lib/offlineVerifier.ts`).
+- **Database & Deployment:** SQLite for zero-config local development; **PostgreSQL 16** (`postgres:16-alpine`) via `docker-compose.yml` or managed PostgreSQL (e.g., Neon) with Alembic migrations (`0001`–`0003`); Render Blueprint (`render.yaml`).
 
 ## Privacy & Cryptography
 
@@ -104,23 +138,41 @@ bharat-trust-log/
 
 ## 1. Local Development Setup
 
+### Required Environment Variables (Names Only — Never Commit Real Secrets)
+
+- **Authority (`backend/.env`, see `backend/.env.example` & `backend/.env.authority.example`):**
+  - `APP_NAME`, `APP_ENV` (`development` for local SQLite/demo seeding), `DEBUG`, `API_V1_PREFIX`
+  - `DATABASE_URL` (defaults to `sqlite:///./bharat_trust_log.db` in dev, or `postgresql+psycopg2://...`)
+  - `CORS_ORIGINS`, `PUBLIC_VERIFY_BASE_URL`
+  - `ED25519_PRIVATE_KEY_HEX`, `ED25519_PUBLIC_KEY_HEX`
+  - `WITNESS_BASE_URL`, `WITNESS_PUBLIC_KEY_HEX`, `WITNESS_SHARED_SECRET`, `ALLOW_INSECURE_HTTP_WITNESS`
+  - `DEMO_USER_PASSWORD` (used only in local/dev mode by `seed_demo_users_if_empty`)
+- **Independent Witness (`backend/.env`, see `backend/.env.witness.example`):**
+  - `WITNESS_ENV`, `WITNESS_DATABASE_URL` (defaults to `sqlite:///./witness/witness.db`)
+  - `WITNESS_ED25519_PRIVATE_KEY_HEX`, `TRUSTED_AUTHORITY_PUBLIC_KEY_HEX`, `WITNESS_SHARED_SECRET`
+- **Frontend (`frontend/.env.local`, see `frontend/.env.example`):**
+  - `NEXT_PUBLIC_API_URL` (e.g., `http://localhost:8000/api/v1`)
+
 ### Backend (Authority + Local Witness)
 
 ```bash
 cd backend
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1      # Windows PowerShell
+.\.venv\Scripts\Activate.ps1      # Windows PowerShell (use `source .venv/bin/activate` on Linux/macOS)
 pip install -r requirements.txt
+alembic upgrade head
+```
+
+Start the **Independent Witness** (port `8001`, separate `backend/witness/witness.db`):
+
+```bash
+uvicorn witness.app:app --host 127.0.0.1 --port 8001
 ```
 
 Start the **Authority API** (port `8000`):
+
 ```bash
 uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Start the **Independent Witness** (port `8001`, separate `witness/witness.db`):
-```bash
-uvicorn witness.app:app --host 127.0.0.1 --port 8001
 ```
 
 ### Frontend (Next.js)
@@ -131,7 +183,15 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 (Auditor Dashboard: http://localhost:3000/auditor).
+Open `http://localhost:3000` (Verify: `http://localhost:3000/verify`, Auditor: `http://localhost:3000/auditor`).
+
+### Docker Compose (Full Stack with PostgreSQL 16)
+
+```bash
+docker compose up --build -d
+```
+
+Starts `postgres` (`:5432`), `witness-postgres` (`:5433`), `witness` (`:8001`), `backend` (`:8000`, runs `alembic upgrade head` automatically), and `frontend` (`:3000`).
 
 ---
 
