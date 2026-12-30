@@ -1,8 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { AlertOctagon, CopyCheck, FileWarning, GitFork, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  AlertOctagon,
+  CheckCircle2,
+  CopyCheck,
+  FileWarning,
+  GitBranch,
+  GitFork,
+  Layers,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldX,
+} from "lucide-react";
 import { api, CheckpointInfo } from "@/lib/api";
+import {
+  AttackLabReport,
+  AttackScenarioId,
+  runAttackLabScenario,
+} from "@/lib/attackLab";
+import * as offlineVerifier from "@/lib/offlineVerifier";
 import { StatusBadge } from "@/components/StatusBadge";
 
 type SimulationKind = "tamper" | "fork" | "replay";
@@ -42,6 +59,22 @@ export function CryptographicAttackSimulator({
   const [running, setRunning] = useState<SimulationKind | null>(null);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
+  const [labRunning, setLabRunning] = useState<AttackScenarioId | null>(null);
+  const [labReport, setLabReport] = useState<AttackLabReport | null>(null);
+  const [labError, setLabError] = useState<string | null>(null);
+
+  const handleRunAttackLab = async (scenario: AttackScenarioId) => {
+    setLabRunning(scenario);
+    setLabError(null);
+    try {
+      const report = await runAttackLabScenario(scenario, offlineVerifier);
+      setLabReport(report);
+    } catch (err) {
+      setLabError(err instanceof Error ? err.message : "Attack Lab scenario failed.");
+    } finally {
+      setLabRunning(null);
+    }
+  };
 
   const runRecordTampering = async () => {
     setRunning("tamper");
@@ -305,6 +338,191 @@ export function CryptographicAttackSimulator({
           </div>
         </div>
       )}
+
+      {/* Interactive Security Attack Lab (In-Memory 3-Leaf WebCrypto Proof Bundle) */}
+      <div className="mt-8 border-t border-slate-200 pt-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-700">
+              <ShieldX className="h-4 w-4" />
+              Interactive Security Attack Lab (WebCrypto Proof-Bundle Verification)
+            </div>
+            <h3 className="mt-1 text-base font-bold text-[#0A2540]">
+              Baseline VALID vs. Tampered INVALID Comparison
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Generates a valid 3-leaf RFC 9162 Ed25519-signed synthetic proof bundle in browser memory, verifies the baseline (VALID), mutates one target field, and runs offlineVerifier.ts to prove rejection.
+            </p>
+          </div>
+          <StatusBadge status="DRY-RUN ONLY • IN-MEMORY SYNTHETIC PROOF" variant="teal" />
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("sibling_tamper")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <GitBranch className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "sibling_tamper" ? "Running..." : "1. Merkle Sibling Hash Tampering"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Flip sibling hash in merkle_proof[0] and run RFC 9162 verification.
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("checkpoint_mismatch")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <GitFork className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "checkpoint_mismatch" ? "Running..." : "2. Checkpoint / Root Mismatch"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Alter checkpoint.merkle_root vs signed checkpoint_hash and witness receipt.
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("metadata_tamper")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <Layers className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "metadata_tamper" ? "Running..." : "3. Bundle Metadata Tampering"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Spoof top-level record_number while keeping canonical_payload intact.
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("invalid_proof")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "invalid_proof" ? "Running..." : "4. Invalid Merkle Inclusion Proof"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Flip sibling position to violate RFC 9162 fn/sn bit-path ordering.
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {labError && (
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {labError}
+          </div>
+        )}
+
+        {labReport && (
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <div className="text-sm font-bold text-[#0A2540]">{labReport.title}</div>
+                <p className="mt-0.5 text-xs text-slate-600">{labReport.description}</p>
+              </div>
+              <StatusBadge status="DRY-RUN ONLY • IN-MEMORY SYNTHETIC PROOF" variant="teal" />
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                    Baseline Result
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 border border-emerald-200">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {labReport.baselineResult.verdict}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-700">
+                  {labReport.baselineResult.checks.filter((c) => c.state === "PASS").length}/
+                  {labReport.baselineResult.checks.length} WebCrypto checks passed.
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wide text-rose-800">
+                    Attacked Result
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 border border-rose-200">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    {labReport.attackedResult.verdict}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-700">
+                  Failing check ID(s):{" "}
+                  <span className="font-mono font-semibold text-rose-800">
+                    {labReport.failingCheckIds.join(", ")}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <dl className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Expected Result
+                </dt>
+                <dd className="mt-1 text-xs text-[#0A2540]">{labReport.expectedOutcome}</dd>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Actual Result
+                </dt>
+                <dd className="mt-1 font-mono text-xs text-rose-700">{labReport.actualOutcome}</dd>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Original ({labReport.mutatedFieldLabel})
+                </dt>
+                <dd className="mt-1 font-mono text-xs text-[#0A2540] break-all">
+                  {labReport.originalValue}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Tampered ({labReport.mutatedFieldLabel})
+                </dt>
+                <dd className="mt-1 font-mono text-xs text-rose-700 break-all">
+                  {labReport.tamperedValue}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-3 rounded-lg border border-rose-200 bg-white p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+                Failure Reason(s)
+              </div>
+              <ul className="mt-1.5 list-disc pl-4 space-y-1 text-xs text-slate-700">
+                {labReport.failureReasons.map((reason, idx) => (
+                  <li key={idx}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
