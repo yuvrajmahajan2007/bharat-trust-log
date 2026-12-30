@@ -118,11 +118,11 @@ export function CryptographicAttackSimulator({
 
       setResult({
         kind: "fork",
-        title: "Split-View / Fork Attack Simulation (Dry-Run)",
-        verdict: `INVALID — ${consistencyCheck.status} (409 Conflict)`,
-        httpStatus: "409 Conflict (Witness Fork Rejection)",
+        title: "Authority-Side Split-View Dry Run (Simulated 409 Fork Check)",
+        verdict: `INVALID — ${consistencyCheck.status} (Simulated 409 Fork Check)`,
+        httpStatus: "Simulated 409 Fork Check (/consistency/verify)",
         summary:
-          "Constructed a conflicting checkpoint at the same checkpoint_seq and tree_size with a forged Merkle root. Both RFC 9162 consistency verification and Witness split-view rules reject the fork without altering any checkpoint.",
+          "Simulates consistency proof failure via /consistency/verify. Actual witness 409 Conflict rejection is enforced on checkpoint submission.",
         details: [
           { label: "Log ID", value: latestCheckpoint.log_id, mono: true },
           {
