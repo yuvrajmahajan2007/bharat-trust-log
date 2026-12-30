@@ -45,13 +45,13 @@
 - **Multi-Department Record Issuance (`/department`):** Role-scoped issuance across mock departments (`State Revenue & Land Records`, `Municipal Administration`, etc.) with stable identifiers (`BTL-YYYY-NNNNNN` + UUID).
 - **SHA-256 Salted Commitments:** Deterministic canonical JSON serialization with a private per-record 32-byte `commitment_salt` (kept in the Authority DB and never exposed on public endpoints).
 - **Ed25519 Digital Signatures:** Separate Ed25519 identities for Authority record/checkpoint signing and Independent Witness acceptance receipts (`cryptography`).
-- **Unified RFC 9162 Merkle Tree & Consistency Inspector (`/auditor`):** Unbalanced Merkle Tree Hash (`0x00` leaf prefix, `0x01` internal node prefix) shared across inclusion proofs and interactive `SUBPROOF` consistency verification.
+- **Unified RFC 9162 Merkle Tree, Advanced Explorer & Consistency Inspector (`/verify`, `/auditor`):** Unbalanced Merkle Tree Hash (`0x00` leaf prefix, `0x01` internal node prefix) with an interactive level-by-level Merkle Tree Explorer (`L0 → Root` propagation, in-memory leaf/sibling tamper preview, 1-click Reset — **LIVE VERIFIED**) and `SUBPROOF` consistency verification.
 - **Independent Witness & Automatic Monitor:** Separate FastAPI service (`backend/witness`) with its own database, HMAC-SHA256 + persistent nonce replay protection (`WitnessUsedNonce`), rollback/fork rejection (`409 Conflict`), and background integrity monitoring (`MonitorAlert`).
 - **Correction & Revocation History (`/history`, `/verify`):** Corrections (`AMENDED`) and revocations (`REVOKED`) append new linked versions rather than overwriting prior records; verifying a superseded parent shows a version notice.
 - **Backdating Discrepancy Detection:** Compares optional `claimed_issue_date` against trusted checkpoint timestamps and raises `SUSPICIOUS_BACKDATING_REVIEW_REQUIRED` / `CLAIMED_ISSUE_DATE_PRECEDES_LOG_DATE` alerts on `/verify` and `/auditor`.
-- **QR-Based Citizen Verification & Printable A4 Certificate (`/verify`):** Generates verification QR codes (`qrcode` + `pillow`) embedding `?record=...&token=...` so logged-out citizens can verify online (`VALID`, `INVALID`, `UNABLE_TO_VERIFY`), download `.btl-proof.json`, and print an A4 verified certificate.
+- **Citizen QR Scanner, Verification & Printable A4 Certificate (`/verify`):** Supports camera QR scanning (`jsqr` via `getUserMedia` with automatic track stop on decode/close/unmount), PNG/JPG QR image upload, URL/manual record ID fallback, English/Hindi labels, in-memory-only holder-token privacy (no `localStorage`/`sessionStorage`), `.btl-proof.json` export, and printable A4 certificates (**LIVE VERIFIED**).
 - **Offline Proof-Bundle Verification & Bundle Metadata Consistency:** Client-side WebCrypto verifier ([offlineVerifier.ts](frontend/src/lib/offlineVerifier.ts)) and standalone CLI ([verify_cli.py](backend/scripts/verify_cli.py)) verify SHA-256, Ed25519, Merkle inclusion, Witness receipts, and cross-validate duplicated metadata (`record_number`, `log_index`, `version`, `tree_size`, `log_id`, `checkpoint_seq`).
-- **Dry-Run Adversarial Simulator (`/auditor`):** Read-only simulator demonstrating record tampering detection, authority-side split-view dry-run (`Simulated 409 Fork Check`), and nonce replay rejection without altering database state.
+- **Expanded Security Attack Arena & 1,000-Case Engine (`/auditor`):** 11 read-only dry-run scenarios (3 original + 8 WebCrypto Attack Lab scenarios) plus a seeded Mulberry32 1,000-case randomized attack engine (**LIVE VERIFIED**).
 - **Bilingual UI (English / Hindi):** Full English and Unicode Hindi (`हिन्दी`) interface with persisted language preference.
 
 ---
@@ -62,7 +62,7 @@ Inspected directly from `backend/requirements.txt`, `frontend/package.json`, `ba
 
 - **Authority Service (`backend/app`, port `8000`):** Python `3.11+`, **FastAPI `0.115.6`**, **Uvicorn `0.34.0`**, **SQLAlchemy `2.0.36` + Alembic `1.14.0`** (`psycopg2-binary 2.9.10`), **Pydantic `2.10.4`**, **pydantic-settings `2.7.1`**, **cryptography `44.0.0`**, **qrcode `8.0` + Pillow `11.1.0`**, **httpx `0.28.1`**.
 - **Independent Witness (`backend/witness`, port `8001`):** Separate FastAPI process & separate database (`sqlite:///./witness/witness.db` in dev, PostgreSQL 16 in production), separate Ed25519 keypair, HMAC-SHA256 + persistent nonce replay protection (`witness_used_nonces`), rollback/fork rejection, and signed acceptance receipts.
-- **Frontend (`frontend`, port `3000`):** **Next.js `16.5.3`**, **React `19.3.1`**, **TypeScript `^5`**, **Tailwind CSS `4.3.3`**, **lucide-react `^1.94.0`**, and **browser WebCrypto API** (`frontend/src/lib/offlineVerifier.ts`).
+- **Frontend (`frontend`, port `3000`):** **Next.js `16.5.3`**, **React `19.3.1`**, **TypeScript `^5`**, **Tailwind CSS `4.3.3`**, **lucide-react `^1.94.0`**, **jsQR `^1.4.0`**, and **browser WebCrypto API** (`frontend/src/lib/offlineVerifier.ts`).
 - **Databases:** SQLite for zero-config local development; **PostgreSQL 16** for local PostgreSQL, Docker Compose, or cloud deployment (Neon + Render).
 
 ### Important Offline Verification Explanation
@@ -431,7 +431,7 @@ bharat-trust-log/
 │   ├── scripts/
 │   │   ├── tamper_demo.py       # Local-only controlled tampering demonstration script
 │   │   └── verify_cli.py        # Standalone offline .btl-proof.json CLI verifier
-│   ├── tests/                   # Pytest suites (91 passed, 1 skipped)
+│   ├── tests/                   # Pytest suites (91 passed, 1 skipped) + benchmark_100k.py
 │   ├── .env.example
 │   ├── .env.authority.example
 │   ├── .env.witness.example
@@ -439,7 +439,10 @@ bharat-trust-log/
 └── frontend/                    # Next.js 16 (TypeScript + Tailwind CSS 4)
     ├── .env.example
     ├── vercel.json
+    ├── tests/                   # offlineVerifier.test.mjs, sprint4BilingualAndQr.test.mjs
     └── src/
+        ├── components/          # MerkleTreeExplorer, QrScannerPanel, CryptographicAttackSimulator, etc.
+        └── lib/                 # offlineVerifier, attackLab, attackEngine + *.test.ts
 ```
 
 ---
@@ -451,13 +454,14 @@ bharat-trust-log/
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 .\.venv\Scripts\python.exe tests\benchmark_sprint5.py
+.\.venv\Scripts\python.exe tests\benchmark_100k.py
 .\.venv\Scripts\python.exe tests\pre_demo_healthcheck.py
 ```
 
-### Frontend Tests & Build
+### Frontend Tests & Build (`15 passed, 0 failed`)
 ```powershell
 cd frontend
-node --test src/lib/offlineVerifier.test.ts
+node --test tests/offlineVerifier.test.mjs tests/sprint4BilingualAndQr.test.mjs src/lib/offlineVerifier.test.ts src/lib/attackLab.test.ts src/lib/attackEngine.test.ts
 npm run build
 ```
 
@@ -468,12 +472,27 @@ npm run build
 - **Online Citizen Verification (`/verify`):** Enter a record number (e.g., `BTL-2026-000009`) or open a citizen QR link (`/verify?record=...&token=...`), then click **Verify Authenticity**. Optionally click **Generate Verified Certificate** for a printable A4 certificate with QR code.
 - **Offline Proof-Bundle Verification (`/verify`):** Download `.btl-proof.json` (`GET /api/v1/records/{id}/proof-bundle?token=...` as a citizen, or as an authenticated same-department officer), switch to **Verify Offline (In-Browser)**, pin or paste trusted Authority/Witness public keys, and verify locally via WebCrypto without contacting the backend.
 
-### Cryptographic Attack Simulator (Dry-Run) on `/auditor`
+### Expanded Security Attack Arena & 1,000-Case Engine (`/auditor`)
 
-The Auditor Dashboard (`/auditor`) includes a strictly **read-only, non-destructive** adversarial simulator (`frontend/src/components/CryptographicAttackSimulator.tsx`). **Important:** This is an in-memory/dry-run demonstration—it does **not** perform live destructive attacks against production databases or Witness checkpoints:
-- **Simulate Record Tampering:** Mutates an in-memory copy of a verified record and computes its WebCrypto SHA-256 digest, returning `INVALID — HASH_TAMPERING_DETECTED`.
-- **Simulate Split-View / Fork Attack:** Runs an `Authority-Side Split-View Dry Run (Simulated 409 Fork Check)` by constructing a conflicting `merkle_root` at the current `checkpoint_seq` / `tree_size` and validating it against `POST /api/v1/audit/consistency/verify`. Actual Witness `409 Conflict` rejection is enforced on checkpoint submission.
-- **Simulate Replay Attack:** Generates a fresh `X-BTL-Nonce` + `X-BTL-Timestamp` preview and demonstrates how reusing the nonce is rejected by `WitnessUsedNonce` replay protection.
+The Auditor Dashboard (`/auditor`) includes a strictly **read-only, non-destructive** adversarial suite (`frontend/src/components/CryptographicAttackSimulator.tsx`, `frontend/src/lib/attackLab.ts`, `frontend/src/lib/attackEngine.ts`). **Important:** All simulations run in browser memory (`DRY-RUN ONLY`) and do **not** perform live destructive attacks against production databases or Witness checkpoints:
+
+- **3 Original Dry-Run Scenarios (`LIVE VERIFIED`):**
+  1. **Record Data Tampering:** Mutates an in-memory copy of a verified record and computes its WebCrypto SHA-256 digest, returning `INVALID — HASH_TAMPERING_DETECTED`.
+  2. **Split-View / Fork Dry Run:** Runs an `Authority-Side Split-View Dry Run (Simulated 409 Fork Check)` via `POST /api/v1/audit/consistency/verify` (actual Witness `409 Conflict` is enforced on checkpoint submission).
+  3. **Nonce Replay Attack:** Demonstrates `WitnessUsedNonce` rejection of a reused `X-BTL-Nonce`.
+- **8 In-Memory WebCrypto Attack Lab Scenarios (`LIVE VERIFIED` — Baseline `VALID 8/8` vs. Attacked `INVALID`):**
+  1. **Merkle Sibling Hash Tampering** (`merkle` fail)
+  2. **Checkpoint / Merkle Root Mismatch** (`merkle`, `checkpoint_sig`, `witness_sig` fail)
+  3. **Proof Bundle Metadata Tampering** (`bundle_consistency` fail on `record_number`)
+  4. **Invalid / Malformed Merkle Inclusion Proof** (`merkle` fail on RFC 9162 bit-path ordering)
+  5. **Authority Ed25519 Signature Forgery** (`record_sig` fail)
+  6. **Witness Receipt Signature Forgery** (`witness_sig` fail)
+  7. **Truncated Merkle Inclusion Proof** (`merkle` fail: incomplete proof `sn != 0`)
+  8. **Cross-Field `tree_size` / `checkpoint_seq` Spoofing** (`bundle_consistency`, `witness_sig` fail)
+- **1,000-Case Randomized Attack Engine (`LIVE VERIFIED` on `/auditor`):**
+  - Seeded Mulberry32 PRNG (`seed=2027`) executing `200` clean controls and `800` randomized synthetic attacks across 7 mutation classes through `offlineVerifier.ts` in `25`-case async batches.
+  - **Live Render Execution (`2,126 ms`):** `TP = 800`, `TN = 200`, `FP = 0`, `FN = 0` (**`100%` Detection Rate**, **`100%` Specificity**).
+  - *Caveat:* This is one deterministic synthetic test run over 7 modeled attack classes, not a universal cryptographic or production security guarantee.
 
 ### Standalone Offline CLI Verifier (`backend/scripts/verify_cli.py`)
 ```powershell
@@ -491,14 +510,22 @@ cd backend
 
 ---
 
-## Measured Benchmark Results (Local Workstation)
+## Measured Benchmark Results (Local Workstation — Synthetic Only)
 
-Measured via `backend/tests/benchmark_sprint5.py` (isolated SQLite `TestClient` + read-only live HTTP):
-- **Merkle Inclusion Proof Verification (64 leaves, `n=100`):** `0.020 ms` median (`0.021 ms` p95)
-- **Checkpoint + Witness Receipt Ed25519 Verify (`n=100`):** `0.695 ms` median (`1.039 ms` p95)
-- **Record Verification (`POST /api/v1/verify`):** `6.911 ms` median in-process (`n=30`); `19.911 ms` median live HTTP (`n=15`)
-- **Proof Bundle Export (`GET .../proof-bundle`):** `64.687 ms` median in-process (`n=30`); `76.140 ms` median live HTTP (`n=15`)
-- **Concurrent Record Listing (`GET /api/v1/records`, 8 workers, `n=40`):** `38.407 ms` median (`139.132 ms` p95)
+> **Scope Note:** All benchmarks below were executed locally against isolated SQLite or synthetic in-memory data—**never** as a production load test against Render or Neon PostgreSQL.
+
+- **100,000-Record RFC 9162 Merkle Benchmark (`backend/tests/benchmark_100k.py`, `CODE VERIFIED`):**
+  - **100,000-Leaf Tree Construction:** `981.203 ms` (`50,000` leaves: `516.877 ms`)
+  - **Inclusion Proof Generation (`n=50`):** `954.0566 ms` median (`1042.1137 ms` p95)
+  - **Inclusion Proof Verification (`n=50`):** `0.1241 ms` median (`0.2158 ms` p95; `13–17` steps, `1,607` bytes median JSON)
+  - **Consistency Proof (`50,000 → 100,000`):** `899.4 ms` generation, `0.1892 ms` median verification (`n=25`, `14` nodes, `939` bytes)
+  - **Peak Memory (`tracemalloc`):** `19.517 MB`
+- **Sprint 5 API & Crypto Microbenchmark (`backend/tests/benchmark_sprint5.py`):**
+  - **Merkle Inclusion Proof Verification (64 leaves, `n=100`):** `0.020 ms` median (`0.021 ms` p95)
+  - **Checkpoint + Witness Receipt Ed25519 Verify (`n=100`):** `0.695 ms` median (`1.039 ms` p95)
+  - **Record Verification (`POST /api/v1/verify`):** `6.911 ms` median in-process (`n=30`); `19.911 ms` median live HTTP (`n=15`)
+  - **Proof Bundle Export (`GET .../proof-bundle`):** `64.687 ms` median in-process (`n=30`); `76.140 ms` median live HTTP (`n=15`)
+  - **Concurrent Record Listing (`GET /api/v1/records`, 8 workers, `n=40`):** `38.407 ms` median (`139.132 ms` p95)
 
 ---
 
@@ -522,4 +549,4 @@ Measured via `backend/tests/benchmark_sprint5.py` (isolated SQLite `TestClient` 
 2. **Docker Compose Not Executed Locally:** `docker-compose.yml` is provided, but containerized startup was not tested on the reference Windows workstation because Docker Desktop / WSL 2 were unavailable.
 3. **External KMS/HSM Private-Key Custody:** `KeyProvider` abstraction is implemented; production requires an external KMS/HSM provider.
 4. **Departmental SSO / OIDC Integration:** Local scrypt RBAC is implemented; government pilots require e-Pramaan / departmental OIDC.
-5. **100k-Record Scale Benchmark & Third-Party Audit:** Not yet executed (marked as future/bonus work in the project blueprint).
+5. **Production Scale Load Test & Third-Party Audit:** A local synthetic 100K-record in-memory Merkle benchmark (`benchmark_100k.py`) has been executed, but a production database/HTTP 100K load test and independent third-party security audit remain pending.
