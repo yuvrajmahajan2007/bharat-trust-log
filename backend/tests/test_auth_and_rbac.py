@@ -22,11 +22,13 @@ from app.services.auth import (
     utc_now,
     verify_password,
 )
+from pathlib import Path
 from tests.auth_helpers import create_user_and_login
+from tests.conftest import attach_isolated_witness
 
 
 @pytest.fixture()
-def auth_env(monkeypatch):
+def auth_env(tmp_path: Path, monkeypatch):
     fd, db_path = tempfile.mkstemp(suffix="_auth_rbac.db")
     os.close(fd)
     test_engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
@@ -37,7 +39,7 @@ def auth_env(monkeypatch):
     monkeypatch.setattr(main_module, "SessionLocal", TestSession)
     monkeypatch.setattr(main_module, "seed_demo_records_if_empty", lambda _db: 0)
     monkeypatch.setattr(main_module, "seed_demo_users_if_empty", lambda _db: 0)
-    monkeypatch.setattr(audit_module, "_fetch_witness_status", lambda *_a, **_kw: None)
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
 
     def _db_gen():
         db = TestSession()
@@ -51,6 +53,7 @@ def auth_env(monkeypatch):
         yield client, TestSession
 
     app.dependency_overrides.clear()
+    cleanup_witness()
     test_engine.dispose()
     if os.path.exists(db_path):
         os.remove(db_path)

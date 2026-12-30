@@ -29,6 +29,9 @@ from witness.models import WitnessBase, WitnessedCheckpoint
 
 @pytest.fixture()
 def paired_demo_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
     fd_auth, auth_db_path = tempfile.mkstemp(suffix="_p8_auth.db")
     fd_wit, wit_db_path = tempfile.mkstemp(suffix="_p8_wit.db")
     os.close(fd_auth)

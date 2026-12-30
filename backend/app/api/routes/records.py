@@ -1,9 +1,10 @@
+import hmac
 import json
 from datetime import datetime, timezone
 import secrets
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import asc, desc, func
 from sqlalchemy.orm import Session
@@ -26,9 +27,11 @@ from app.schemas.record import (
 from app.services.auth import (
     ROLE_DEPARTMENT_ADMIN,
     ROLE_ISSUING_OFFICER,
+    extract_token_from_request,
     require_roles,
+    resolve_session_user,
 )
-from app.services.checkpoint import get_active_log_id
+from app.services.checkpoint import get_active_log_id, issue_signed_checkpoint
 from app.services.crypto import (
     canonical_record_payload,
     get_key_fingerprint,
@@ -41,6 +44,7 @@ from app.services.qr_service import (
     generate_qr_data_uri,
     generate_qr_png_bytes,
 )
+from app.services.retry_queue import enqueue_checkpoint, process_pending_queue
 
 router = APIRouter(prefix="/records", tags=["Records"])
 
@@ -103,7 +107,11 @@ def _to_public_response(record: GovernmentRecord) -> PublicRecordResponse:
     )
 
 
-def _to_response(record: GovernmentRecord) -> RecordResponse:
+def _to_response(
+    record: GovernmentRecord,
+    holder_token: Optional[str] = None,
+    qr_verification_url: Optional[str] = None,
+) -> RecordResponse:
     try:
         meta = json.loads(record.metadata_json) if record.metadata_json else {}
     except json.JSONDecodeError:
@@ -128,6 +136,8 @@ def _to_response(record: GovernmentRecord) -> RecordResponse:
         version=record.version,
         parent_record_number=record.parent_record_number,
         claimed_issue_date=record.claimed_issue_date,
+        holder_token=holder_token,
+        qr_verification_url=qr_verification_url,
         status=record.status,
         created_at=record.created_at,
     )
@@ -182,6 +192,8 @@ def _anchor_record_internal(
     year = datetime.now(timezone.utc).year
     record_number = f"BTL-{year}-{next_index + 1:06d}"
     commitment_salt = secrets.token_hex(32)
+    raw_holder_token = secrets.token_urlsafe(24)
+    holder_token_hash = sha256_hex(raw_holder_token)
 
     canonical = canonical_record_payload(
         record_number=record_number,
@@ -224,6 +236,7 @@ def _anchor_record_internal(
         metadata_json=json.dumps(payload.metadata, ensure_ascii=False),
         document_hash=document_hash,
         commitment_salt=commitment_salt,
+        holder_token_hash=holder_token_hash,
         previous_hash=previous_hash,
         merkle_root_at_issue=merkle_root,
         signature_hex=signature_hex,
@@ -259,7 +272,26 @@ def _anchor_record_internal(
     db.commit()
     db.refresh(record)
 
-    return _to_response(record)
+    # Automatically issue a signed checkpoint and queue it for Witness delivery.
+    # If Witness is unreachable, issuance still succeeds and delivery remains queued.
+    if get_settings().AUTO_CHECKPOINT_ON_RECORD_ISSUE:
+        cp = issue_signed_checkpoint(db)
+        enqueue_checkpoint(db, cp, existing_hashes)
+        try:
+            process_pending_queue(db, force_all=False)
+        except Exception:
+            pass
+
+    holder_qr_url = build_verification_url(
+        record.record_number,
+        record.document_hash,
+        holder_token=raw_holder_token,
+    )
+    return _to_response(
+        record,
+        holder_token=raw_holder_token,
+        qr_verification_url=holder_qr_url,
+    )
 
 
 @router.post("", response_model=RecordResponse, status_code=status.HTTP_201_CREATED)
@@ -373,6 +405,7 @@ def get_record(record_identifier: str, db: Session = Depends(get_db)) -> PublicR
 def get_record_qr(
     record_identifier: str,
     format: str = Query(default="png", pattern="^(png|json)$"),
+    token: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
     """Generate a verification QR code for a government record."""
@@ -388,7 +421,15 @@ def get_record_qr(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
 
-    verify_url = build_verification_url(record.record_number, record.document_hash)
+    validated_token: Optional[str] = None
+    if token and record.holder_token_hash and hmac.compare_digest(sha256_hex(token.strip()), record.holder_token_hash):
+        validated_token = token.strip()
+
+    verify_url = build_verification_url(
+        record.record_number,
+        record.document_hash,
+        holder_token=validated_token,
+    )
     if format == "json":
         return {
             "record_number": record.record_number,
@@ -404,15 +445,19 @@ def get_record_qr(
 @router.get("/{record_identifier}/proof-bundle", response_model=ProofBundleResponse)
 def get_record_proof_bundle(
     record_identifier: str,
+    request: Request,
     download: bool = Query(default=False),
-    current_user: User = Depends(require_roles(ROLE_ISSUING_OFFICER, ROLE_DEPARTMENT_ADMIN)),
+    token: Optional[str] = Query(default=None),
+    holder_token: Optional[str] = Query(default=None),
+    x_holder_token: Optional[str] = Header(default=None, alias="X-Holder-Token"),
     db: Session = Depends(get_db),
 ):
     """
     Export a self-contained offline verification bundle (.btl-proof.json) containing
     canonical payload (with commitment_salt), SHA-256 hash, Ed25519 signature, Merkle
     inclusion proof, signed checkpoint, and latest verifiable Witness receipt.
-    Restricted to authenticated ISSUING_OFFICER / DEPARTMENT_ADMIN of the same department.
+    Accessible with a valid record holder token OR authenticated ISSUING_OFFICER /
+    DEPARTMENT_ADMIN of the same department.
     """
     record = (
         db.query(GovernmentRecord)
@@ -425,11 +470,39 @@ def get_record_proof_bundle(
     )
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
-    if record.department.lower() != current_user.department.lower():
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cross-tenant proof bundle export is forbidden.",
-        )
+
+    provided_token = (token or holder_token or x_holder_token or "").strip()
+    if provided_token:
+        if not record.holder_token_hash or not hmac.compare_digest(
+            sha256_hex(provided_token), record.holder_token_hash
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid holder token for proof bundle export.",
+            )
+    else:
+        raw_session = extract_token_from_request(request)
+        if not raw_session:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication or valid holder token required.",
+            )
+        current_user = resolve_session_user(db, raw_session)
+        if not current_user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid, expired, or revoked session.",
+            )
+        if current_user.role not in (ROLE_ISSUING_OFFICER, ROLE_DEPARTMENT_ADMIN):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied: role '{current_user.role}' is not permitted for this operation.",
+            )
+        if record.department.lower() != current_user.department.lower():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-tenant proof bundle export is forbidden.",
+            )
 
     try:
         meta = json.loads(record.metadata_json) if record.metadata_json else {}

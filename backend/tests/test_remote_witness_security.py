@@ -42,6 +42,9 @@ def remote_sec_env(monkeypatch):
     monkeypatch.setattr(main_module, "engine", auth_engine)
     monkeypatch.setattr(main_module, "SessionLocal", AuthSession)
     monkeypatch.setattr(main_module, "seed_demo_records_if_empty", lambda _db: 0)
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
     import app.api.routes.audit as audit_module
     monkeypatch.setattr(audit_module, "_fetch_witness_status", lambda *_a, **_kw: None)
 

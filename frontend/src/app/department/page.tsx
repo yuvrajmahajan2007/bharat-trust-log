@@ -75,7 +75,7 @@ export default function DepartmentDashboardPage() {
         claimed_issue_date: claimedIssueDate || undefined,
       });
       setCreatedRecord(record);
-      const qr = await api.getRecordQr(record.record_number);
+      const qr = await api.getRecordQr(record.record_number, record.holder_token || undefined);
       setQrData(qr);
       setTitle("");
       setIssuedBy("");

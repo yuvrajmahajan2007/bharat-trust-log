@@ -34,9 +34,11 @@ function VerifyContent() {
   const searchParams = useSearchParams();
   const initialRecord = searchParams.get("record") || "";
   const initialHash = searchParams.get("hash") || "";
+  const initialToken = searchParams.get("token") || "";
 
   const [recordNumber, setRecordNumber] = useState(initialRecord);
   const [documentHash, setDocumentHash] = useState(initialHash);
+  const [holderToken, setHolderToken] = useState(initialToken);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<VerifyResponse | null>(null);
@@ -109,7 +111,7 @@ function VerifyContent() {
   const handleDownloadProofBundle = async (recNum: string) => {
     setError(null);
     try {
-      const bundle = await api.getProofBundle(recNum);
+      const bundle = await api.getProofBundle(recNum, holderToken || undefined);
       const blob = new Blob([JSON.stringify(bundle, null, 2)], {
         type: "application/json",
       });
@@ -133,7 +135,7 @@ function VerifyContent() {
   const handleLoadCurrentBundleToOffline = async (recNum: string) => {
     setError(null);
     try {
-      const bundle = await api.getProofBundle(recNum);
+      const bundle = await api.getProofBundle(recNum, holderToken || undefined);
       const pretty = JSON.stringify(bundle, null, 2);
       setBundleText(pretty);
       setMode("offline");
@@ -207,6 +209,7 @@ function VerifyContent() {
     const h = parsed.documentHash || "";
     setRecordNumber(rec);
     setDocumentHash(h);
+    if (parsed.holderToken) setHolderToken(parsed.holderToken);
     await runVerification(rec, h);
   };
 
@@ -532,30 +535,68 @@ function VerifyContent() {
         </button>
       </form>
 
-      {result && (
+      {result && (() => {
+        const verStatus =
+          result.verification_status || (result.verified ? "VALID" : "INVALID");
+        const isRevoked =
+          Boolean(result.is_revoked) ||
+          result.record?.record_action === "REVOKED" ||
+          result.record?.status === "REVOKED" ||
+          result.latest_version_action === "REVOKED";
+
+        const bannerTone = isRevoked
+          ? "border-rose-300 bg-rose-50/70"
+          : verStatus === "VALID"
+          ? "border-teal-300 bg-teal-50/60"
+          : verStatus === "UNABLE_TO_VERIFY"
+          ? "border-amber-300 bg-amber-50/70"
+          : "border-rose-300 bg-rose-50/60";
+
+        const titleText = isRevoked
+          ? t.revokedRecordTitle
+          : verStatus === "VALID"
+          ? t.docVerifiedTitle
+          : verStatus === "UNABLE_TO_VERIFY"
+          ? t.unableToVerifyTitle
+          : t.verifyFailedTitle;
+
+        const badgeStatus = isRevoked
+          ? t.revokedBadge
+          : verStatus === "VALID"
+          ? t.cryptoValidBadge
+          : verStatus === "UNABLE_TO_VERIFY"
+          ? t.unableToVerifyBadge
+          : t.invalidNotFoundBadge;
+
+        const badgeVariant: "teal" | "amber" | "red" = isRevoked
+          ? "red"
+          : verStatus === "VALID"
+          ? "teal"
+          : verStatus === "UNABLE_TO_VERIFY"
+          ? "amber"
+          : "red";
+
+        return (
         <div className={`mt-8 space-y-6 ${certQr ? "no-print" : ""}`}>
-          <div
-            className={`rounded-2xl border p-6 shadow-sm ${
-              result.verified
-                ? "border-teal-300 bg-teal-50/60"
-                : "border-rose-300 bg-rose-50/60"
-            }`}
-          >
+          <div className={`rounded-2xl border p-6 shadow-sm ${bannerTone}`}>
             <div className="flex items-start gap-4">
-              {result.verified ? (
+              {!isRevoked && verStatus === "VALID" ? (
                 <ShieldCheck className="h-9 w-9 shrink-0 text-teal-600" />
               ) : (
-                <ShieldAlert className="h-9 w-9 shrink-0 text-rose-600" />
+                <ShieldAlert
+                  className={`h-9 w-9 shrink-0 ${
+                    verStatus === "UNABLE_TO_VERIFY" && !isRevoked
+                      ? "text-amber-600"
+                      : "text-rose-600"
+                  }`}
+                />
               )}
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-3">
                   <h2 className="text-lg font-bold text-[#0A2540]">
-                    {result.verified ? t.docVerifiedTitle : t.verifyFailedTitle}
+                    {titleText}
                   </h2>
-                  <StatusBadge
-                    status={result.verified ? t.cryptoValidBadge : t.invalidNotFoundBadge}
-                    variant={result.verified ? "teal" : "red"}
-                  />
+                  <StatusBadge status={badgeStatus} variant={badgeVariant} />
                 </div>
                 <p className="mt-1 text-sm text-slate-700">{result.reason}</p>
 
@@ -608,7 +649,11 @@ function VerifyContent() {
                   </span>
                   <h3 className="text-lg font-bold text-[#0A2540]">{result.record.title}</h3>
                 </div>
-                <StatusBadge status={result.record.category} variant="navy" />
+                {result.record.record_action === "REVOKED" || result.record.status === "REVOKED" ? (
+                  <StatusBadge status={t.revokedBadge} variant="red" />
+                ) : (
+                  <StatusBadge status={result.record.category} variant="navy" />
+                )}
               </div>
 
               <div className="no-print flex flex-wrap gap-2">
@@ -628,7 +673,7 @@ function VerifyContent() {
                   <WifiOff className="h-3.5 w-3.5" />
                   {t.offlineVerifyBtn}
                 </button>
-                {result.verified && (
+                {(verStatus === "VALID" || verStatus === "UNABLE_TO_VERIFY") && (
                   <button
                     type="button"
                     disabled={certLoading}
@@ -728,8 +773,9 @@ function VerifyContent() {
             </div>
           )}
         </div>
-      )}
-      {result?.verified && certQr && (
+        );
+      })()}
+      {result?.record && certQr && (
         <VerifiedCertificate
           verifyResult={result}
           qrData={certQr}

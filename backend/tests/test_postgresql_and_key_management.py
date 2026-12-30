@@ -145,6 +145,9 @@ def test_audit_keys_endpoint_never_exposes_private_keys(monkeypatch, tmp_path):
     monkeypatch.setattr(main_module, "seed_demo_records_if_empty", lambda _db: 0)
     monkeypatch.setattr(main_module, "seed_demo_users_if_empty", lambda _db: 0)
     monkeypatch.setattr(audit_module, "_fetch_witness_status", lambda *_a, **_kw: None)
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
 
     app.dependency_overrides[get_db] = lambda: (db := Sess()) and db
     def _gen():
@@ -183,6 +186,9 @@ def test_isolated_backup_restore_preserves_data_and_receipts_without_private_key
     monkeypatch.setattr(main_module, "seed_demo_records_if_empty", lambda _db: 0)
     monkeypatch.setattr(main_module, "seed_demo_users_if_empty", lambda _db: 0)
     monkeypatch.setattr(audit_module, "_fetch_witness_status", lambda *_a, **_kw: None)
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
 
     def _agen():
         db = AS()

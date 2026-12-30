@@ -11,11 +11,13 @@ import app.main as main_module
 from app.main import app
 from app.models.record import GovernmentRecord
 from app.services.auth import ROLE_ISSUING_OFFICER
+from pathlib import Path
 from tests.auth_helpers import create_user_and_login
+from tests.conftest import attach_isolated_witness
 
 
 @pytest.fixture()
-def client_and_session(monkeypatch):
+def client_and_session(tmp_path: Path, monkeypatch):
     fd, db_path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
     test_engine = create_engine(
@@ -27,8 +29,7 @@ def client_and_session(monkeypatch):
     monkeypatch.setattr(main_module, "engine", test_engine)
     monkeypatch.setattr(main_module, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(main_module, "seed_demo_records_if_empty", lambda _db: 0)
-    import app.api.routes.audit as audit_module
-    monkeypatch.setattr(audit_module, "_fetch_witness_status", lambda *_a, **_kw: None)
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -41,6 +42,7 @@ def client_and_session(monkeypatch):
     with TestClient(app) as test_client:
         yield test_client, TestingSessionLocal
     app.dependency_overrides.clear()
+    cleanup_witness()
     test_engine.dispose()
     if os.path.exists(db_path):
         os.remove(db_path)

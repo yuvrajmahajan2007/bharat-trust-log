@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     DEMO_USER_PASSWORD: str = ""
     BACKDATING_TIMEZONE: str = "Asia/Kolkata"
     BACKDATING_TOLERANCE_DAYS: int = 1
+    AUTO_CHECKPOINT_ON_RECORD_ISSUE: bool = True
 
     def get_witness_base_url(self) -> str:
         """Return validated witness base URL, requiring HTTPS for production or non-local targets."""
