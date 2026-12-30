@@ -1,0 +1,58 @@
+{
+  "log_id": "bharat-trust-log-lab-v1",
+  "record_id": "00000000-0000-4000-8000-000000000001",
+  "record_number": "BTL-2026-LAB001",
+  "log_index": 0,
+  "version": 1,
+  "tree_size": 3,
+  "canonical_payload": {
+    "record_number": "BTL-2026-LAB001",
+    "log_index": 0,
+    "title": "Synthetic Lab Certificate LAB001",
+    "department": "State Revenue & Land Records",
+    "category": "Certificate",
+    "issued_by": "Lab Synthetic Officer",
+    "recipient_name": "Synthetic Citizen",
+    "summary": "In-memory 3-leaf RFC 9162 synthetic proof bundle.",
+    "metadata": {},
+    "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "record_action": "ISSUED",
+    "version": 1,
+    "parent_record_number": "",
+    "commitment_salt": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "document_hash": "628fcd20177b3f312aea23ba1d4590d598efcd54407f3cb8944d04ccb503f386",
+  "signature_hex": "0b5e754cd99ecf00c89333fcb24786d15776e237e0f3ba01059ffffc130b05543508dc9b6c87c1c73c4258897b708561a4311657f05ce5858613a1e06d01100c",
+  "public_key_hex": "0ecff21759610c18a056907ba61d3fde97003cd9fea67b05837123cb3e7cecdb",
+  "merkle_proof": [
+    {
+      "hash": "7278875de42ab61c6ad86528c041115be0a442de4650c2c2bb8c0c831543230b",
+      "position": "right"
+    },
+    {
+      "hash": "bfe70654e5b9ee173a8392c9cab42a131e5f78ee926b1e31fe473f20c4f2f80f",
+      "position": "right"
+    }
+  ],
+  "checkpoint": {
+    "log_id": "bharat-trust-log-lab-v1",
+    "checkpoint_seq": 1,
+    "tree_size": 3,
+    "merkle_root": "63e08b93e85b6086ed05d9a00a8603f8c60d6e89b4838510bc2037504565adc2",
+    "timestamp": "2026-12-30T18:00:00.000000+00:00",
+    "checkpoint_hash": "bd5fd30167e2120533a6b3a2f3d1c9b7d946dfed8aa1f8d1a9619e31742bbaf6",
+    "signature_hex": "9cad34d07ec2bc480c95b3df66c4ea6c373b9f621204dbcc2f6703a70dc2cfb568ed894f2ba1e1d362ed45ccb87dea6af3e6d8cb9dc7e4ab1ed8c7903d369905",
+    "public_key_hex": "0ecff21759610c18a056907ba61d3fde97003cd9fea67b05837123cb3e7cecdb"
+  },
+  "witness_receipt": {
+    "log_id": "bharat-trust-log-lab-v1",
+    "checkpoint_seq": 1,
+    "tree_size": 3,
+    "merkle_root": "63e08b93e85b6086ed05d9a00a8603f8c60d6e89b4838510bc2037504565adc2",
+    "checkpoint_hash": "bd5fd30167e2120533a6b3a2f3d1c9b7d946dfed8aa1f8d1a9619e31742bbaf6",
+    "accepted_at": "2026-12-30T18:00:01.000000+00:00",
+    "receipt_hash": "71f93a1c7e23a8ade527687f2717711ba145eebe65702bb87f2454fda353b550",
+    "witness_signature_hex": "9e4f56f6b0c7544e1b318a7ff0159076b8ef948c20d197010f75e6e88e513aeddedc1717910032e80856f2da87d9a198da47550b295fcea0d5bebcf757f53802",
+    "witness_public_key_hex": "3f22ff6ab4870670fa3833609de07c2100096e33ca65730c5e837d4d71b1c02f"
+  }
+}

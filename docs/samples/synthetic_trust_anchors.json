@@ -1,0 +1,5 @@
+{
+  "note": "Public keys only for verifying the synthetic_valid and synthetic_tampered_* samples in docs/samples/.",
+  "trustedAuthorityPubHex": "0ecff21759610c18a056907ba61d3fde97003cd9fea67b05837123cb3e7cecdb",
+  "trustedWitnessPubHex": "3f22ff6ab4870670fa3833609de07c2100096e33ca65730c5e837d4d71b1c02f"
+}

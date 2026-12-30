@@ -458,10 +458,10 @@ cd backend
 .\.venv\Scripts\python.exe tests\pre_demo_healthcheck.py
 ```
 
-### Frontend Tests & Build (`15 passed, 0 failed`)
+### Frontend Tests & Build (`30 passed, 0 failed`)
 ```powershell
 cd frontend
-node --test tests/offlineVerifier.test.mjs tests/sprint4BilingualAndQr.test.mjs src/lib/offlineVerifier.test.ts src/lib/attackLab.test.ts src/lib/attackEngine.test.ts
+node --experimental-strip-types --test src/lib/trustAnchorPinning.test.ts tests/offlineVerifier.test.mjs tests/sprint4BilingualAndQr.test.mjs tests/sampleBundles.test.mjs src/lib/offlineVerifier.test.ts src/lib/attackLab.test.ts src/lib/attackEngine.test.ts
 npm run build
 ```
 
@@ -545,8 +545,13 @@ cd backend
 - [Sprint 6 Pre-Demo Checklist](docs/hackathon/SPRINT_6_PRE_DEMO_CHECKLIST.md)
 
 ### Known Limitations & Production Blockers
-1. **Offline Reload & True Disconnect Caveat:** `/verify` has no Service Worker, so reloading the page while disconnected is not supported; offline checks require the page and pinned keys to be loaded first and do not detect amendments/revocations issued after the embedded checkpoint.
-2. **Docker Compose Not Executed Locally:** `docker-compose.yml` is provided, but containerized startup was not tested on the reference Windows workstation because Docker Desktop / WSL 2 were unavailable.
-3. **External KMS/HSM Private-Key Custody:** `KeyProvider` abstraction is implemented; production requires an external KMS/HSM provider.
-4. **Departmental SSO / OIDC Integration:** Local scrypt RBAC is implemented; government pilots require e-Pramaan / departmental OIDC.
-5. **Production Scale Load Test & Third-Party Audit:** A local synthetic 100K-record in-memory Merkle benchmark (`benchmark_100k.py`) has been executed, but a production database/HTTP 100K load test and independent third-party security audit remain pending.
+1. **Single Witness Deployment:** The current prototype uses **one** separately deployed Independent Witness (`btl-witness`) rather than a multi-witness quorum across independent organizations.
+2. **Authority-Boundary Monitor:** The background integrity monitor (`monitor_alerts`) runs within the Authority service and database boundary rather than as an external third-party monitor node.
+3. **Integrity vs. Factual Truth:** Cryptographic verification proves record integrity, inclusion, and append-only consistency since issuance—it does **not** verify the factual accuracy of the originally submitted source information.
+4. **Offline Freshness & Reload Caveat:** Offline verification cannot determine whether a newer amendment or revocation was issued after the trusted checkpoint embedded in the `.btl-proof.json` bundle. Additionally, `/verify` has no Service Worker, so reloading the page while disconnected is not supported (the page and pinned trust anchors must be loaded before disconnecting).
+5. **Synthetic 100K Benchmark Scope:** The 100K-record Merkle benchmark (`backend/tests/benchmark_100k.py`) is a **local synthetic in-memory benchmark**, not a production database or HTTP load test.
+6. **Synthetic 1,000-Case Attack Engine Scope:** The 1,000-case attack result (`seed=2027`, `200` clean controls / `800` attacks) applies strictly to the specified deterministic synthetic test suite and is not a universal security guarantee.
+7. **Docker Compose Not Executed Locally:** `docker-compose.yml` is provided, but containerized startup was not tested on the reference Windows workstation because Docker Desktop / WSL 2 were unavailable.
+8. **External KMS/HSM & Departmental SSO:** `KeyProvider` and local scrypt RBAC are implemented for the prototype; government production pilots require external KMS/HSM custody, e-Pramaan / departmental OIDC, and an independent third-party security audit.
+
+> **Additional Reference Docs:** See [docs/TRUST_ANCHORS_AND_KEY_ROTATION.md](docs/TRUST_ANCHORS_AND_KEY_ROTATION.md) for audited production public trust anchors & key rotation procedures, and [docs/samples/README.md](docs/samples/README.md) for ready-to-use synthetic valid/tampered `.btl-proof.json` demo bundles.
