@@ -7,6 +7,7 @@ import { HashPill } from "@/components/HashPill";
 import { Rfc9162Inspector } from "@/components/Rfc9162Inspector";
 import { CryptographicAttackSimulator } from "@/components/CryptographicAttackSimulator";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 
@@ -176,46 +177,72 @@ export default function AuditorDashboardPage() {
       )}
 
       {/* System Health & Reliability Section */}
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="sovereign-card mt-6 rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2 text-sm font-bold text-[#0A2540]">
             <Server className="h-4 w-4 text-teal-600" />
             {t.systemHealthTitle}
           </div>
-          <StatusBadge
-            status={health?.status === "healthy" ? t.authorityOnlineBadge : t.authorityUnavailableBadge}
-            variant={health?.status === "healthy" ? "teal" : "red"}
-          />
+          {loading && !health ? (
+            <SkeletonBlock className="h-5 w-32 rounded-full" />
+          ) : (
+            <StatusBadge
+              status={health?.status === "healthy" ? t.authorityOnlineBadge : t.authorityUnavailableBadge}
+              variant={health?.status === "healthy" ? "teal" : "red"}
+            />
+          )}
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-xl bg-slate-50 p-3">
+          <div className="sovereign-well rounded-xl p-3">
             <div className="text-slate-500 font-semibold">{t.authorityApiLabel}</div>
             <div className="mt-1 font-bold text-[#0A2540]">
-              {health ? health.status.toUpperCase() : "UNREACHABLE"}
+              {loading && !health ? (
+                <SkeletonBlock className="h-4 w-20" />
+              ) : health ? (
+                health.status.toUpperCase()
+              ) : (
+                "UNREACHABLE"
+              )}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-50 p-3">
+          <div className="sovereign-well rounded-xl p-3">
             <div className="text-slate-500 font-semibold flex items-center gap-1">
               <Database className="h-3.5 w-3.5" /> {t.dbConnectivityLabel}
             </div>
             <div className="mt-1 font-bold text-[#0A2540]">
-              {health ? health.database.toUpperCase() : "DISCONNECTED"}
+              {loading && !health ? (
+                <SkeletonBlock className="h-4 w-24" />
+              ) : health ? (
+                health.database.toUpperCase()
+              ) : (
+                "DISCONNECTED"
+              )}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-50 p-3">
+          <div className="sovereign-well rounded-xl p-3">
             <div className="text-slate-500 font-semibold">{t.witnessConnectivityLabel}</div>
             <div className="mt-1 font-bold text-[#0A2540]">
-              {summary ? summary.witness_health : "UNREACHABLE"}
+              {loading && !summary ? (
+                <SkeletonBlock className="h-4 w-20" />
+              ) : summary ? (
+                summary.witness_health
+              ) : (
+                "UNREACHABLE"
+              )}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-50 p-3">
+          <div className="sovereign-well rounded-xl p-3">
             <div className="text-slate-500 font-semibold">{t.receiptVerificationLabel}</div>
             <div className="mt-1 font-bold text-[#0A2540]">
-              {summary?.witness_receipt_verified === true
-                ? "VERIFIED"
-                : summary?.witness_receipt_verified === false
-                ? "INVALID"
-                : "UNVERIFIED"}
+              {loading && !summary ? (
+                <SkeletonBlock className="h-4 w-20" />
+              ) : summary?.witness_receipt_verified === true ? (
+                "VERIFIED"
+              ) : summary?.witness_receipt_verified === false ? (
+                "INVALID"
+              ) : (
+                "UNVERIFIED"
+              )}
             </div>
           </div>
         </div>
@@ -603,7 +630,11 @@ export default function AuditorDashboardPage() {
                             ? `Attempted ${new Date(q.last_attempt_at).toLocaleString()}`
                             : "Queued"}
                         </td>
-                        <td className="px-6 py-3 text-xs text-rose-700 max-w-xs truncate">
+                        <td
+                          className={`px-6 py-3 text-xs max-w-xs truncate ${
+                            q.last_error ? "text-rose-700 font-medium" : "text-slate-400"
+                          }`}
+                        >
                           {q.last_error || "—"}
                         </td>
                       </tr>
@@ -649,7 +680,7 @@ export default function AuditorDashboardPage() {
                             }
                           />
                         </td>
-                        <td className="px-6 py-3.5 font-mono text-xs font-semibold text-[#0A2540]">
+                        <td className="px-6 py-3.5 whitespace-nowrap font-mono text-xs font-semibold text-[#0A2540]">
                           {ev.record_number || "—"}
                         </td>
                         <td className="px-6 py-3.5 text-slate-700">{ev.actor}</td>

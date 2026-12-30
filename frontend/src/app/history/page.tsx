@@ -13,6 +13,7 @@ export default function RecordHistoryPage() {
   const [records, setRecords] = useState<GovernmentRecord[]>([]);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState<"ALL" | "ISSUED" | "AMENDED" | "REVOKED">("ALL");
   const [loading, setLoading] = useState(true);
   const [qrModal, setQrModal] = useState<RecordQrJson | null>(null);
 
@@ -49,23 +50,33 @@ export default function RecordHistoryPage() {
     }
   };
 
+  const visibleRecords =
+    actionFilter === "ALL"
+      ? records
+      : records.filter((r) => r.record_action === actionFilter);
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 animate-fade-in-up">
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-600">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-widest text-teal-700">
             <History className="h-4 w-4" />
             {t.historyBadge}
           </div>
-          <h1 className="mt-1 text-2xl font-bold text-[#0A2540] sm:text-3xl">
-            {t.historyTitle}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {t.historySub}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight text-[#0A2540] sm:text-3xl">
+              {t.historyTitle}
+            </h1>
+            {!loading && (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[#0A2540] ring-1 ring-slate-200">
+                {visibleRecords.length} / {records.length}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-slate-600">{t.historySub}</p>
         </div>
 
-        <form onSubmit={handleSearch} className="flex flex-wrap gap-2">
+        <form onSubmit={handleSearch} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <select
             value={categoryFilter}
             onChange={(e) => {
@@ -73,7 +84,7 @@ export default function RecordHistoryPage() {
               setCategoryFilter(val);
               fetchRecords(search.trim(), val);
             }}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none sm:w-auto"
           >
             <option value="">{t.allCategories}</option>
             <option value="Certificate">{t.catCertificate}</option>
@@ -83,39 +94,69 @@ export default function RecordHistoryPage() {
             <option value="Public Procurement">{t.catProcurement}</option>
             <option value="Public Grant">{t.catGrant}</option>
           </select>
-          <div className="relative">
+          <div className="relative w-full sm:w-auto sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.searchPlaceholder}
-              className="w-56 rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-teal-500 focus:outline-none"
+              className="w-full min-w-[200px] rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-teal-500 focus:outline-none sm:w-56"
             />
           </div>
           <button
             type="submit"
-            className="rounded-xl bg-[#0A2540] px-4 py-2 text-sm font-semibold text-white hover:bg-[#103559] transition"
+            className="w-full rounded-xl bg-[#0A2540] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#103559] sm:w-auto"
           >
             {t.searchBtn}
           </button>
         </form>
       </div>
 
-      <div className="mt-8 space-y-4">
+      {/* Status Filter Chips */}
+      <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by record action">
+        {(["ALL", "ISSUED", "AMENDED", "REVOKED"] as const).map((chip) => {
+          const active = actionFilter === chip;
+          const activeClass =
+            chip === "REVOKED"
+              ? "bg-rose-700 text-white border-rose-700"
+              : chip === "AMENDED"
+              ? "bg-amber-600 text-white border-amber-600"
+              : chip === "ISSUED"
+              ? "bg-teal-700 text-white border-teal-700"
+              : "bg-[#0A2540] text-white border-[#0A2540]";
+          return (
+            <button
+              key={chip}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setActionFilter(chip)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                active
+                  ? activeClass
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#0A2540]"
+              }`}
+            >
+              {chip}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-5 space-y-4">
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          <div className="sovereign-card rounded-2xl p-10 text-center text-sm text-slate-500">
             {t.loadingLogMsg}
           </div>
-        ) : records.length === 0 ? (
+        ) : visibleRecords.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
             {t.noRecordsFound}
           </div>
         ) : (
-          records.map((rec) => (
+          visibleRecords.map((rec) => (
             <div
               key={rec.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-300"
+              className="sovereign-card rounded-2xl p-5 transition hover:border-teal-300"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>

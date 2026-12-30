@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Building2, CheckCircle2, FilePlus2, Lock, Loader2, QrCode } from "lucide-react";
 import { api, GovernmentRecord, RecordQrJson } from "@/lib/api";
 import { HashPill } from "@/components/HashPill";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
@@ -116,7 +117,21 @@ export default function DepartmentDashboardPage() {
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">
-        {!authLoading && (!user || user.role !== "ISSUING_OFFICER") ? (
+        {authLoading ? (
+          <div className="sovereign-card lg:col-span-7 rounded-2xl p-6 space-y-5" aria-busy="true" aria-label="Checking authentication status">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+              <SkeletonBlock className="h-5 w-5 rounded" />
+              <SkeletonBlock className="h-5 w-56" />
+            </div>
+            <SkeletonBlock className="h-10 w-full rounded-xl" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SkeletonBlock className="h-10 w-full rounded-xl" />
+              <SkeletonBlock className="h-10 w-full rounded-xl" />
+            </div>
+            <SkeletonBlock className="h-24 w-full rounded-xl" />
+            <SkeletonBlock className="h-11 w-48 rounded-xl" />
+          </div>
+        ) : !user || user.role !== "ISSUING_OFFICER" ? (
           <div className="lg:col-span-7 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950 space-y-3">
             <div className="flex items-center gap-2 font-bold">
               <Lock className="h-5 w-5 text-amber-700" />

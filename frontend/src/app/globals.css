@@ -1,13 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #f4f7fa;
   --foreground: #0a2540;
   --navy-950: #06182c;
   --navy-900: #0a2540;
   --navy-800: #103559;
+  --teal-700: #0f766e;
   --teal-600: #0d9488;
   --teal-500: #14b8a6;
+  --surface-card: #ffffff;
+  --surface-well: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --status-valid: #0f766e;
+  --status-warn: #b45309;
+  --status-danger: #be123c;
 }
 
 @theme inline {
@@ -17,16 +24,53 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html,
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+}
+
+/* Sovereign Ledger hero background with restrained geometric grid */
+.sovereign-hero {
+  background:
+    radial-gradient(circle at 82% 22%, rgba(20, 184, 166, 0.16), transparent 42%),
+    radial-gradient(circle at 12% 88%, rgba(16, 53, 89, 0.65), transparent 50%),
+    linear-gradient(135deg, #06182c 0%, #0a2540 52%, #0e3456 100%);
+  position: relative;
+}
+
+.sovereign-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent 95%);
+}
+
+/* Sovereign Ledger elevated surfaces */
+.sovereign-card {
+  background: var(--surface-card);
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  box-shadow:
+    0 1px 2px rgba(10, 37, 64, 0.04),
+    0 6px 20px -6px rgba(10, 37, 64, 0.06);
+}
+
+.sovereign-well {
+  background: var(--surface-well);
+  border: 1px solid rgba(226, 232, 240, 0.9);
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -35,7 +79,46 @@ body {
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.4s ease-out forwards;
+  animation: fadeInUp 0.28s ease-out both;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-shimmer-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.08) 25%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up,
+  .skeleton-shimmer,
+  .skeleton-shimmer-dark {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media print {

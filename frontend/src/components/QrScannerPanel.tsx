@@ -143,29 +143,29 @@ export function QrScannerPanel({ onDecoded }: QrScannerPanelProps) {
   };
 
   return (
-    <div className="mt-2 pt-2 border-t border-slate-200/80 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="mt-3 grid gap-3 rounded-xl border border-dashed border-slate-300 bg-white/90 p-3.5 sm:grid-cols-12 sm:items-center">
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-7">
         {!cameraActive ? (
           <button
             type="button"
             onClick={startCamera}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2540] hover:border-teal-500 hover:text-teal-700 transition"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-600/30 bg-teal-50/70 px-3.5 py-2 text-xs font-semibold text-teal-800 transition hover:bg-teal-100"
           >
-            <Camera className="h-3.5 w-3.5 text-teal-600" />
+            <Camera className="h-3.5 w-3.5 text-teal-700" />
             {t.qrScanCameraBtn}
           </button>
         ) : (
           <button
             type="button"
             onClick={stopCamera}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
           >
             <CameraOff className="h-3.5 w-3.5" />
             {t.qrStopCameraBtn}
           </button>
         )}
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2540] hover:border-teal-500 hover:text-teal-700 transition">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0A2540] transition hover:border-teal-500 hover:text-teal-700">
           <ImageUp className="h-3.5 w-3.5 text-teal-600" />
           {t.qrUploadImageBtn}
           <input
@@ -175,15 +175,15 @@ export function QrScannerPanel({ onDecoded }: QrScannerPanelProps) {
             className="sr-only"
           />
         </label>
+      </div>
 
-        <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-          <QrCode className="h-3 w-3" />
-          {t.qrLocalDecodeNote}
-        </span>
+      <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-snug text-slate-600 sm:col-span-5">
+        <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
+        <span>{t.qrLocalDecodeNote}</span>
       </div>
 
       {cameraActive && (
-        <div className="overflow-hidden rounded-xl border border-teal-300 bg-black/90 max-w-sm">
+        <div className="overflow-hidden rounded-xl border-2 border-teal-400 bg-black/90 max-w-sm sm:col-span-12">
           <video ref={videoRef} playsInline muted className="w-full h-auto" />
         </div>
       )}
@@ -191,11 +191,11 @@ export function QrScannerPanel({ onDecoded }: QrScannerPanelProps) {
       <canvas ref={canvasRef} className="hidden" />
 
       {scanStatus && (
-        <div className="text-xs font-medium text-teal-700">{scanStatus}</div>
+        <div className="text-xs font-medium text-teal-700 sm:col-span-12">{scanStatus}</div>
       )}
 
       {scanError && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:col-span-12">
           {scanError}
         </div>
       )}

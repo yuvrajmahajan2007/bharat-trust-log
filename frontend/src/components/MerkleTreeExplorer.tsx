@@ -129,6 +129,25 @@ export function MerkleTreeExplorer({
         </div>
       </div>
 
+      {/* Visual Path Legend */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-[11px] font-medium text-slate-600">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          Legend
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+          Verified Path
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+          Sibling Proof Node
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-rose-600" />
+          Tampered / Mismatched
+        </span>
+      </div>
+
       {/* Non-destructive In-Memory Tamper Propagation Controls */}
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
         <span className="text-[11px] font-semibold text-slate-600">

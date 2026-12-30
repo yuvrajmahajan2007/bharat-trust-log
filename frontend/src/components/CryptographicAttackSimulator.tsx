@@ -405,141 +405,105 @@ export function CryptographicAttackSimulator({
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("sibling_tamper")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <GitBranch className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "sibling_tamper" ? "Running..." : "1. Merkle Sibling Hash Tampering"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Flip sibling hash in merkle_proof[0] and run RFC 9162 verification.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("checkpoint_mismatch")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <GitFork className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "checkpoint_mismatch" ? "Running..." : "2. Checkpoint / Root Mismatch"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Alter checkpoint.merkle_root vs signed checkpoint_hash and witness receipt.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("metadata_tamper")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <Layers className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "metadata_tamper" ? "Running..." : "3. Bundle Metadata Tampering"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Spoof top-level record_number while keeping canonical_payload intact.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("invalid_proof")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "invalid_proof" ? "Running..." : "4. Invalid Merkle Inclusion Proof"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Flip sibling position to violate RFC 9162 fn/sn bit-path ordering.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("authority_sig_forgery")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <KeyRound className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "authority_sig_forgery" ? "Running..." : "5. Authority Sig Forgery"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Forge bytes in Ed25519 signature_hex without altering payload.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("witness_sig_forgery")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "witness_sig_forgery" ? "Running..." : "6. Witness Receipt Forgery"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Alter witness_signature_hex on a valid Authority checkpoint.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("truncated_proof")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <Scissors className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "truncated_proof" ? "Running..." : "7. Truncated Merkle Proof"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Drop a sibling step so RFC 9162 proof stops short of root.
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunAttackLab("cross_field_spoof")}
-            disabled={labRunning !== null}
-            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
-          >
-            <Layers className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-[#0A2540]">
-                {labRunning === "cross_field_spoof" ? "Running..." : "8. tree_size / seq Spoofing"}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-600">
-                Spoof tree_size & checkpoint_seq across bundle and witness receipt.
-              </div>
-            </div>
-          </button>
+          {[
+            {
+              id: "sibling_tamper" as const,
+              vector: "VECTOR 01",
+              tag: "MERKLE",
+              title: "1. Merkle Sibling Hash Tampering",
+              desc: "Flip sibling hash in merkle_proof[0] and run RFC 9162 verification.",
+              icon: GitBranch,
+            },
+            {
+              id: "checkpoint_mismatch" as const,
+              vector: "VECTOR 02",
+              tag: "ROOT",
+              title: "2. Checkpoint / Root Mismatch",
+              desc: "Alter checkpoint.merkle_root vs signed checkpoint_hash and witness receipt.",
+              icon: GitFork,
+            },
+            {
+              id: "metadata_tamper" as const,
+              vector: "VECTOR 03",
+              tag: "METADATA",
+              title: "3. Bundle Metadata Tampering",
+              desc: "Spoof top-level record_number while keeping canonical_payload intact.",
+              icon: Layers,
+            },
+            {
+              id: "invalid_proof" as const,
+              vector: "VECTOR 04",
+              tag: "MERKLE",
+              title: "4. Invalid Merkle Inclusion Proof",
+              desc: "Flip sibling position to violate RFC 9162 fn/sn bit-path ordering.",
+              icon: AlertOctagon,
+            },
+            {
+              id: "authority_sig_forgery" as const,
+              vector: "VECTOR 05",
+              tag: "SIGNATURE",
+              title: "5. Authority Sig Forgery",
+              desc: "Forge bytes in Ed25519 signature_hex without altering payload.",
+              icon: KeyRound,
+            },
+            {
+              id: "witness_sig_forgery" as const,
+              vector: "VECTOR 06",
+              tag: "SIGNATURE",
+              title: "6. Witness Receipt Forgery",
+              desc: "Alter witness_signature_hex on a valid Authority checkpoint.",
+              icon: ShieldAlert,
+            },
+            {
+              id: "truncated_proof" as const,
+              vector: "VECTOR 07",
+              tag: "MERKLE",
+              title: "7. Truncated Merkle Proof",
+              desc: "Drop a sibling step so RFC 9162 proof stops short of root.",
+              icon: Scissors,
+            },
+            {
+              id: "cross_field_spoof" as const,
+              vector: "VECTOR 08",
+              tag: "METADATA",
+              title: "8. tree_size / seq Spoofing",
+              desc: "Spoof tree_size & checkpoint_seq across bundle and witness receipt.",
+              icon: Layers,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleRunAttackLab(item.id)}
+                disabled={labRunning !== null}
+                className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left transition hover:border-rose-300 hover:bg-rose-50/60 disabled:opacity-60"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold tracking-wider text-slate-500">
+                      {item.vector}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-white px-2 py-0.5 font-mono text-[9px] font-bold tracking-wide text-rose-700 ring-1 ring-rose-200">
+                      {item.tag}
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <div>
+                      <div className="text-xs font-bold leading-snug text-[#0A2540]">
+                        {labRunning === item.id ? "Running..." : item.title}
+                      </div>
+                      <div className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                        {item.desc}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {labError && (
@@ -671,24 +635,33 @@ export function CryptographicAttackSimulator({
         )}
 
         {engineSummary && (
-          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
             <div className="grid gap-2.5 sm:grid-cols-4 text-xs">
               <div className="rounded-lg border border-slate-200 bg-white p-3">
                 <div className="text-[11px] font-semibold text-slate-500">Total Cases</div>
-                <div className="mt-1 text-base font-bold text-[#0A2540]">
-                  {engineSummary.totalCases} ({engineSummary.durationMs} ms)
+                <div className="mt-1 text-base font-bold tabular-nums text-[#0A2540]">
+                  {engineSummary.totalCases}{" "}
+                  <span className="text-xs font-medium text-slate-500">
+                    ({engineSummary.durationMs} ms)
+                  </span>
                 </div>
               </div>
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
                 <div className="text-[11px] font-semibold text-emerald-700">Detection Rate</div>
-                <div className="mt-1 text-base font-bold text-emerald-900">
-                  {engineSummary.detectionRate}% (TP={engineSummary.truePositives}, FN={engineSummary.falseNegatives})
+                <div className="mt-1 text-base font-bold tabular-nums text-emerald-900">
+                  {engineSummary.detectionRate}%
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-emerald-800">
+                  TP={engineSummary.truePositives} • FN={engineSummary.falseNegatives}
                 </div>
               </div>
               <div className="rounded-lg border border-teal-200 bg-teal-50 p-3">
                 <div className="text-[11px] font-semibold text-teal-700">Specificity</div>
-                <div className="mt-1 text-base font-bold text-teal-900">
-                  {engineSummary.specificity}% (TN={engineSummary.trueNegatives}, FP={engineSummary.falsePositives})
+                <div className="mt-1 text-base font-bold tabular-nums text-teal-900">
+                  {engineSummary.specificity}%
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-teal-800">
+                  TN={engineSummary.trueNegatives} • FP={engineSummary.falsePositives}
                 </div>
               </div>
               <div className="rounded-lg border border-slate-200 bg-white p-3">
@@ -696,6 +669,41 @@ export function CryptographicAttackSimulator({
                 <div className="mt-1 font-mono text-base font-bold text-[#0A2540]">
                   {engineSummary.seed}
                 </div>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="bg-emerald-600 transition-all"
+                  style={{
+                    width: `${(engineSummary.truePositives / engineSummary.totalCases) * 100}%`,
+                  }}
+                  title={`True Positives: ${engineSummary.truePositives}`}
+                />
+                <div
+                  className="bg-teal-500 transition-all"
+                  style={{
+                    width: `${(engineSummary.trueNegatives / engineSummary.totalCases) * 100}%`,
+                  }}
+                  title={`True Negatives: ${engineSummary.trueNegatives}`}
+                />
+                <div
+                  className="bg-rose-600 transition-all"
+                  style={{
+                    width: `${
+                      ((engineSummary.falsePositives + engineSummary.falseNegatives) /
+                        engineSummary.totalCases) *
+                      100
+                    }%`,
+                  }}
+                  title={`Errors: ${engineSummary.falsePositives + engineSummary.falseNegatives}`}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span>Deterministic synthetic run (in-memory only — not a universal security guarantee).</span>
+                <span className="font-mono">
+                  {engineSummary.cleanControls} controls • {engineSummary.attackCases} attacks
+                </span>
               </div>
             </div>
           </div>

@@ -69,6 +69,11 @@ function VerifyContent() {
   const [certTimestamp, setCertTimestamp] = useState<string>("");
   const [certLoading, setCertLoading] = useState(false);
   const [qrUrlInput, setQrUrlInput] = useState("");
+  const [qrOrigin, setQrOrigin] = useState("https://btl-web-cop4.onrender.com");
+
+  useEffect(() => {
+    setQrOrigin(window.location.origin);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -441,9 +446,9 @@ function VerifyContent() {
                 {pinStatus}
               </div>
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                   {t.trustedAuthPubLabel}
                 </label>
                 <input
@@ -452,17 +457,17 @@ function VerifyContent() {
                   onChange={(e) => {
                     setTrustedAuthPub(e.target.value);
                     try {
-                      localStorage.setItem("btl_trusted_authority_pub", e.target.value);
+                      localStorage.setItem(TRUSTED_AUTH_STORAGE_KEY, e.target.value);
                     } catch {
                       // ignore
                     }
                   }}
                   placeholder={t.trustedAuthPubPlaceholder}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-xs focus:border-teal-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 font-mono text-[11px] text-[#0A2540] focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                   {t.trustedWitnessPubLabel}
                 </label>
                 <input
@@ -471,13 +476,13 @@ function VerifyContent() {
                   onChange={(e) => {
                     setTrustedWitnessPub(e.target.value);
                     try {
-                      localStorage.setItem("btl_trusted_witness_pub", e.target.value);
+                      localStorage.setItem(TRUSTED_WITNESS_STORAGE_KEY, e.target.value);
                     } catch {
                       // ignore
                     }
                   }}
                   placeholder={t.trustedWitnessPubPlaceholder}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-xs focus:border-teal-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 font-mono text-[11px] text-[#0A2540] focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                 />
               </div>
             </div>
@@ -512,24 +517,31 @@ function VerifyContent() {
               placeholder={t.bundleTextareaPlaceholder}
               className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs focus:border-teal-500 focus:outline-none"
             />
-            <button
-              type="button"
-              disabled={offlineBusy || !bundleText.trim()}
-              onClick={() => handleRunOfflineVerify()}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-500 disabled:opacity-60"
-            >
-              {offlineBusy ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {t.runningWebCryptoMsg}
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="h-4 w-4" />
-                  {t.offlineVerifyBtn}
-                </>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={offlineBusy || !bundleText.trim()}
+                onClick={() => handleRunOfflineVerify()}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {offlineBusy ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {t.runningWebCryptoMsg}
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-4 w-4" />
+                    {t.offlineVerifyBtn}
+                  </>
+                )}
+              </button>
+              {!bundleText.trim() && (
+                <span className="text-xs text-slate-500">
+                  Upload or paste a <code className="font-mono text-[11px] text-[#0A2540]">.btl-proof.json</code> bundle above to enable offline WebCrypto verification.
+                </span>
               )}
-            </button>
+            </div>
           </div>
 
           {offlineResult && (
@@ -595,8 +607,42 @@ function VerifyContent() {
                   : ""}
                 .
               </div>
+              <details className="rounded-xl border border-slate-200 bg-white/90 text-xs">
+                <summary className="cursor-pointer select-none px-3.5 py-2.5 font-semibold text-[#0A2540] hover:text-teal-700">
+                  Inspect Raw Proof Bundle JSON
+                </summary>
+                <pre className="max-h-64 overflow-auto border-t border-slate-200 bg-slate-50 p-3 font-mono text-[11px] leading-relaxed text-slate-700 break-all whitespace-pre-wrap">
+                  {bundleText}
+                </pre>
+              </details>
             </div>
           )}
+
+          {/* Private DB vs Public Zero-PII Boundary Callout */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sovereign-card rounded-2xl p-4 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Private Authority DB
+                </span>
+                <StatusBadge status="RESTRICTED" variant="navy" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Stores citizen PII and secret per-record commitment salts. Never published on the public transparency log or Witness.
+              </p>
+            </div>
+            <div className="sovereign-card rounded-2xl p-4 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                  Public Log Entry (Zero PII)
+                </span>
+                <StatusBadge status="HASHES ONLY" variant="teal" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Exposes only salted SHA-256 leaf commitments, Ed25519 signatures, Merkle proofs, and Witnessed checkpoints for independent verification.
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
@@ -621,7 +667,11 @@ function VerifyContent() {
               type="text"
               value={qrUrlInput}
               onChange={(e) => setQrUrlInput(e.target.value)}
-              placeholder={t.qrUrlPlaceholder}
+              placeholder={
+                t.qrUrlPlaceholder.includes("localhost:3000")
+                  ? t.qrUrlPlaceholder.replace("http://localhost:3000", qrOrigin)
+                  : t.qrUrlPlaceholder
+              }
               className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs focus:border-teal-500 focus:outline-none"
             />
             <button
