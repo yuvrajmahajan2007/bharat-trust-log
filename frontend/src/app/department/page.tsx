@@ -361,7 +361,11 @@ export default function DepartmentDashboardPage() {
                     className="mx-auto mt-3 h-40 w-40 rounded-lg border border-slate-200 bg-white p-2"
                   />
                   <Link
-                    href={`/verify?record=${encodeURIComponent(createdRecord.record_number)}`}
+                    href={
+                      createdRecord.holder_token
+                        ? `/verify?record=${encodeURIComponent(createdRecord.record_number)}&token=${encodeURIComponent(createdRecord.holder_token)}`
+                        : `/verify?record=${encodeURIComponent(createdRecord.record_number)}`
+                    }
                     className="mt-3 inline-block text-xs font-semibold text-teal-600 hover:underline"
                   >
                     {t.openVerifyPageLink}
