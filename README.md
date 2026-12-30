@@ -387,25 +387,55 @@ print('WITNESS_SHARED_SECRET:', secrets.token_hex(32))
 
 ## Project Screenshots
 
-### 1. Home Dashboard & Live Telemetry (`/`)
-![Home Dashboard](docs/screenshots/01-home-dashboard.png)
-*Live transparency telemetry showing 9 anchored synthetic records, 4 departments, `HEALTHY` integrity status, and `Log Node Online`.*
+*Captured directly from the live Sovereign Ledger production deployment (`https://btl-web-cop4.onrender.com`) using synthetic demonstration data only (no real holder tokens, private keys, or secrets).*
+
+### 1. Sovereign Home Dashboard & Live Telemetry (`/`)
+![Sovereign Home Dashboard](docs/screenshots/01-home-dashboard.png)
+*Sovereign Navy hero and overlapping workspace sheet showing live transparency telemetry for 13 anchored synthetic records, 4 departments, `HEALTHY` integrity status, and `Log Node Online`.*
 
 ### 2. Online Citizen Verification (`/verify`)
-![Online Verification](docs/screenshots/02-online-verification.png)
-*Citizen verification for `BTL-2026-000001` returning `CRYPTOGRAPHICALLY VALID` across SHA-256 digest, Ed25519 signature, chain link, and Merkle inclusion proof.*
+![Online Verification for BTL-2026-000013](docs/screenshots/02-online-verification.png)
+*Live citizen verification for `BTL-2026-000013` returning `VALID` across SHA-256 digest, trusted Ed25519 signature, hash chain link, Merkle inclusion proof, and witnessed checkpoint (`CP#11`, `Tree Size: 13`).*
 
-### 3. Zero-Trust Offline WebCrypto Verification (`/verify`)
+### 3. Interactive Merkle Tree Explorer (`/verify`)
+![Interactive Merkle Tree Explorer](docs/screenshots/06-merkle-tree-explorer.png)
+*RFC 9162 inclusion proof explorer for `BTL-2026-000013` showing the 3-dot path legend, `L0–L2` hash propagation, sibling order, and non-destructive in-memory tamper preview controls.*
+
+### 4. QR Scanner & Citizen Verification Form (`/verify`)
+![Split Receipt-Card QR Scanner](docs/screenshots/07-qr-scanner.png)
+*Live-origin QR Verification URL Helper paired with the split receipt-card QR Scanner (camera + PNG/JPG upload, local in-browser decoding).*
+
+### 5. Zero-Trust Offline WebCrypto Verification (`/verify`)
 ![Offline WebCrypto Verification](docs/screenshots/03-offline-webcrypto-valid.png)
 *In-browser WebCrypto verification of `.btl-proof.json` returning `VALID` with cryptographic and trust-anchor checks passing.*
 
-### 4. Interactive RFC 9162 Consistency Inspector (`/auditor`)
+### 6. Interactive RFC 9162 Consistency Inspector (`/auditor`)
 ![RFC 9162 Consistency Inspector](docs/screenshots/04-rfc9162-auditor.png)
 *Auditor consistency check comparing witnessed checkpoints with `SUBPROOF` transitions verified `VALID`.*
 
-### 5. Bilingual Hindi Interface (`हिन्दी`)
+### 7. Security Attack Arena (`/auditor`)
+![Security Attack Arena with VECTOR 01 to 08](docs/screenshots/08-security-attack-arena.png)
+*Non-destructive in-memory Security Attack Lab (`VECTOR 01–08` with `MERKLE`, `ROOT`, `METADATA`, and `SIGNATURE` category tags) alongside the 3 original dry-run simulator scenarios.*
+
+### 8. 1,000-Case Randomized Attack Engine Results (`/auditor`)
+![1,000-Case Automated Attack Engine Results](docs/screenshots/09-1000-case-engine.png)
+*Deterministic synthetic audit (`seed=2027`, `200` clean controls / `800` synthetic attacks, `TP=800`, `TN=200`, `FP=0`, `FN=0`, `2054 ms`) with proportional confusion-matrix bar.*
+
+### 9. Record History & Status Filters (`/history`)
+![Record History with Status Filters](docs/screenshots/10-record-history.png)
+*Append-only ledger displaying total/filtered count (`13 / 13`), category dropdown, search bar, and `ALL / ISSUED / AMENDED / REVOKED` filter chips.*
+
+### 10. Trust Architecture Flow (`/about`)
+![About Page Trust Architecture Flow](docs/screenshots/11-about-architecture.png)
+*Four-stage `Authority → Append-Only Log → Independent Witness → Citizen Verifier` architecture diagram and prototype disclaimer.*
+
+### 11. Bilingual Hindi Interface (`हिन्दी`)
 ![Hindi Interface](docs/screenshots/05-hindi-interface.png)
 *Full Unicode Hindi localization with persisted language preference while preserving cryptographic hashes and technical identifiers.*
+
+### 12. Mobile Responsive Interface (`390×844`)
+![Mobile Responsive Home Dashboard](docs/screenshots/12-mobile-responsive.png)
+*Zero-overflow mobile layout at `390×844` viewport width with collapsible navigation drawer and concise EN/HI search placeholder.*
 
 ---
 
