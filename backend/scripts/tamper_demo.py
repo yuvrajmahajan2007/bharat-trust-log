@@ -48,6 +48,11 @@ def validate_safe_database_url(db_url: str) -> None:
         return
 
     if driver.startswith("postgres"):
+        query_keys = {str(k).strip().lower() for k in url.query.keys()}
+        if "host" in query_keys or "hostaddr" in query_keys:
+            raise ValueError(
+                "Refusing to run: PostgreSQL URL must not contain 'host' or 'hostaddr' query parameters."
+            )
         host = (url.host or "").strip().lower()
         if host in ALLOWED_PG_HOSTS:
             return

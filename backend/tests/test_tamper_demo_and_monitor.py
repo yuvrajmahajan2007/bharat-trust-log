@@ -25,6 +25,10 @@ def test_tamper_script_refuses_remote_neon_and_allows_safe_hosts():
         validate_safe_database_url(
             "postgresql+psycopg2://neondb_owner:secret@ep-plain-sun.us-east-2.aws.neon.tech/btl_authority"
         )
+    with pytest.raises(ValueError, match="host"):
+        validate_safe_database_url("postgresql://u:p@localhost/db?host=example.neon.tech")
+    with pytest.raises(ValueError, match="hostaddr"):
+        validate_safe_database_url("postgresql://u:p@localhost/db?hostaddr=1.2.3.4")
 
 
 def test_tamper_script_edit_and_delete_and_monitor_dedup_and_rbac(tmp_path: Path, monkeypatch, capsys):
