@@ -177,6 +177,27 @@ def _anchor_record_internal(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cross-tenant amendment or revocation is forbidden.",
             )
+        if parent.record_action == "REVOKED" or parent.status == "REVOKED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Record {payload.parent_record_number} is already revoked and cannot be amended or revoked again.",
+            )
+        existing_revocation = (
+            db.query(GovernmentRecord)
+            .filter(
+                (GovernmentRecord.parent_record_number == payload.parent_record_number)
+                & (
+                    (GovernmentRecord.record_action == "REVOKED")
+                    | (GovernmentRecord.status == "REVOKED")
+                )
+            )
+            .first()
+        )
+        if existing_revocation:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Record {payload.parent_record_number} has already been revoked by {existing_revocation.record_number}.",
+            )
         latest_child = (
             db.query(GovernmentRecord)
             .filter(GovernmentRecord.parent_record_number == payload.parent_record_number)

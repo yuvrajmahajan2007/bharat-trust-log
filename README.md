@@ -52,12 +52,12 @@ Inspected directly from `backend/requirements.txt`, `frontend/package.json`, `do
 - **Authority Service (`backend/app`, port `8000`):** Python 3.11, **FastAPI `0.115.6`**, **Uvicorn `0.34.0`**, **SQLAlchemy `2.0.36` + Alembic `1.14.0`** (`psycopg2-binary 2.9.10`), **Pydantic `2.10.4`**, **cryptography `44.0.0`** (SHA-256, Ed25519, scrypt RBAC), **qrcode `8.0` + Pillow `11.1.0`**, **httpx `0.28.1`**.
 - **Independent Witness (`backend/witness`, port `8001`):** Separate FastAPI process & separate database (`witness/witness.db` in dev / PostgreSQL 16 in production), separate Ed25519 identity, HMAC-SHA256 + persistent nonce replay protection (`WitnessUsedNonce`), rollback/fork detection, and signed acceptance receipts.
 - **Frontend (`frontend`, port `3000`):** **Next.js `16.5.3`**, **React `19.3.1`**, **TypeScript `^5`**, **Tailwind CSS `4.3.3`**, **lucide-react `^1.94.0`**, and **browser WebCrypto API** (`src/lib/offlineVerifier.ts`).
-- **Database & Deployment:** SQLite for zero-config local development; **PostgreSQL 16** (`postgres:16-alpine`) via `docker-compose.yml` or managed PostgreSQL (e.g., Neon) with Alembic migrations (`0001`–`0003`); Render Blueprint (`render.yaml`).
+- **Database & Deployment:** SQLite for zero-config local development; **PostgreSQL 16** (`postgres:16-alpine`) via `docker-compose.yml` or managed PostgreSQL (e.g., Neon) with Alembic migrations (`0001`–`0006`); Render Blueprint (`render.yaml`).
 
 ## Privacy & Cryptography
 
-- **Public Redaction & Secret Commitment Salts:** Public APIs (`GET /api/v1/records`, `GET /api/v1/records/{id}`) and the explorer redact PII (`recipient_name`, sensitive metadata keys) and **never** expose `commitment_salt`.
-- **Authenticated Offline Proof-Bundle Export:** `GET /api/v1/records/{id}/proof-bundle` requires authenticated `ISSUING_OFFICER` or `DEPARTMENT_ADMIN` RBAC (scoped to the same department) and includes `commitment_salt` inside `canonical_payload` so citizens can run offline WebCrypto SHA-256, Ed25519, Merkle inclusion, and Witness receipt verification in-browser.
+- **Public Redaction & Secret Commitment Salts:** Public APIs (`GET /api/v1/records`, `GET /api/v1/records/{id}`) and the explorer redact PII (`recipient_name`, sensitive metadata keys) and **never** expose `commitment_salt` or `holder_token_hash`.
+- **Token-Gated & Authenticated Offline Proof-Bundle Export:** `GET /api/v1/records/{id}/proof-bundle` requires either a valid citizen **holder token** (`?token=...` / `X-Holder-Token`, issued once in the officer response and embedded in the holder's QR URL, stored only as a SHA-256 hash) **or** authenticated `ISSUING_OFFICER` / `DEPARTMENT_ADMIN` RBAC (scoped to the same department), and includes `commitment_salt` inside `canonical_payload` so citizens can run offline WebCrypto SHA-256, Ed25519, Merkle inclusion, and Witness receipt verification in-browser.
 - **Unified RFC 9162 Merkle Tree:** Both inclusion proofs (`§2.1.3`) and consistency proofs (`§2.1.4`) operate over a single unified RFC 9162 unbalanced Merkle Tree Hash (MTH) tree (`0x00` leaf prefix, `0x01` internal node prefix).
 - **Integrity vs. Factual Truth:** Cryptographic verification proves byte-exact integrity since issuance—not external factual truth of underlying claims.
 
@@ -68,7 +68,7 @@ Inspected directly from `backend/requirements.txt`, `frontend/package.json`, `do
   - `GET /api/v1/records` & `GET /api/v1/records/{id}` — Public redacted record listing and detail
   - `GET /api/v1/records/department/protected` & `/{id}` — Unredacted department-scoped officer reads
   - `GET /api/v1/records/{id}/qr` — PNG or JSON verification QR code
-  - `GET /api/v1/records/{id}/proof-bundle` — Authenticated officer/admin `.btl-proof.json` export (includes `commitment_salt`)
+  - `GET /api/v1/records/{id}/proof-bundle` — Holder-token-gated (`?token=...`) or authenticated officer/admin `.btl-proof.json` export (includes `commitment_salt`)
 - **Verification, Audit & Checkpoints:**
   - `POST /api/v1/verify` — Public online SHA-256, Ed25519, chain-link & RFC 9162 Merkle inclusion verification
   - `GET /api/v1/audit/summary`, `/events`, `/keys`, `/consistency`, `POST /consistency/verify` — Full integrity scanner, alerts, public keys & RFC 9162 consistency proofs

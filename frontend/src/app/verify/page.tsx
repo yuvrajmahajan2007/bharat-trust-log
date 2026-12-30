@@ -636,6 +636,29 @@ function VerifyContent() {
                     </div>
                   ))}
                 </div>
+
+                {result.witness_checkpoint_seq != null && (
+                  <div className="mt-3 flex flex-wrap gap-4 rounded-xl border border-teal-200 bg-white/90 px-3.5 py-2 text-xs text-[#0A2540]">
+                    <span>
+                      <strong>{t.witnessedCheckpointLabel}:</strong>{" "}
+                      <span className="font-mono font-bold">CP#{result.witness_checkpoint_seq}</span>
+                    </span>
+                    {result.witness_tree_size != null && (
+                      <span>
+                        <strong>{t.witnessTreeSizeLabel}:</strong>{" "}
+                        <span className="font-mono font-bold">{result.witness_tree_size}</span>
+                      </span>
+                    )}
+                    {result.witness_accepted_at && (
+                      <span>
+                        <strong>{t.witnessAcceptedAtLabel}:</strong>{" "}
+                        <span className="font-mono">
+                          {new Date(result.witness_accepted_at).toLocaleString()}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>

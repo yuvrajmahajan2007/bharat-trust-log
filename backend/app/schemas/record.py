@@ -95,6 +95,9 @@ class VerifyResponse(BaseModel):
     verification_status: Literal["VALID", "INVALID", "UNABLE_TO_VERIFY"] = "INVALID"
     is_revoked: bool = False
     witness_verified: bool = False
+    witness_checkpoint_seq: Optional[int] = None
+    witness_tree_size: Optional[int] = None
+    witness_accepted_at: Optional[str] = None
     reason: str
     integrity_disclaimer: str
     record: Optional[PublicRecordResponse] = None

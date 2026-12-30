@@ -69,6 +69,9 @@ export interface VerifyResponse {
   verification_status?: "VALID" | "INVALID" | "UNABLE_TO_VERIFY";
   is_revoked?: boolean;
   witness_verified?: boolean;
+  witness_checkpoint_seq?: number | null;
+  witness_tree_size?: number | null;
+  witness_accepted_at?: string | null;
   reason: string;
   integrity_disclaimer: string;
   record: GovernmentRecord | null;

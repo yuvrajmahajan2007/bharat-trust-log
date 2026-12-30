@@ -129,16 +129,21 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         prev_record = next((r for r in all_records if r.log_index == record.log_index - 1), None)
         chain_link_valid = prev_record is not None and record.previous_hash == prev_record.document_hash
 
-    latest_child = (
+    children = (
         db.query(GovernmentRecord)
         .filter(GovernmentRecord.parent_record_number == record.record_number)
         .order_by(desc(GovernmentRecord.log_index))
-        .first()
+        .all()
+    )
+    latest_child = children[0] if children else None
+    revocation_child = next(
+        (c for c in children if c.record_action == "REVOKED" or c.status == "REVOKED"),
+        None,
     )
     is_revoked = (
         record.record_action == "REVOKED"
         or record.status == "REVOKED"
-        or (latest_child is not None and latest_child.record_action == "REVOKED")
+        or revocation_child is not None
     )
 
     # Cross-check against the latest checkpoint accepted by the Independent Witness
@@ -146,6 +151,9 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
     active_log_id = get_active_log_id(db)
     witness_compromised = False
     witness_verified = False
+    witness_checkpoint_seq = None
+    witness_tree_size = None
+    witness_accepted_at = None
     witness_detail = ""
     try:
         target_witness_url = settings.get_witness_base_url()
@@ -206,6 +214,9 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
                 )
             else:
                 witness_verified = True
+                witness_checkpoint_seq = wit_cp.checkpoint_seq
+                witness_tree_size = wit_cp.tree_size
+                witness_accepted_at = wit_cp.accepted_at
     elif not witness_compromised:
         witness_detail = (
             "Independent witness is unreachable or has not yet witnessed a checkpoint."
@@ -223,9 +234,10 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         verified = True
 
     if verification_status == "VALID" and is_revoked:
+        rev_ref = revocation_child.record_number if revocation_child else (latest_child.record_number if latest_child else None)
         reason = (
-            f"REVOKED: This record has been revoked"
-            + (f" ({latest_child.record_number})." if latest_child else ".")
+            "REVOKED: This record has been revoked"
+            + (f" ({rev_ref})." if rev_ref else ".")
         )
     elif verification_status == "VALID" and latest_child:
         reason = (
@@ -271,6 +283,9 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         verification_status=verification_status,
         is_revoked=is_revoked,
         witness_verified=witness_verified,
+        witness_checkpoint_seq=witness_checkpoint_seq,
+        witness_tree_size=witness_tree_size,
+        witness_accepted_at=witness_accepted_at,
         reason=reason,
         integrity_disclaimer=INTEGRITY_DISCLAIMER,
         record=_to_public_response(record),

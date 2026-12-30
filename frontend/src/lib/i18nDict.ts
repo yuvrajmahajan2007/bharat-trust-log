@@ -127,6 +127,9 @@ export interface Translations {
   invalidNotFoundBadge: string;
   unableToVerifyBadge: string;
   revokedBadge: string;
+  witnessedCheckpointLabel: string;
+  witnessTreeSizeLabel: string;
+  witnessAcceptedAtLabel: string;
   versionNoticeLabel: string;
   scopeOfVerificationLabel: string;
   checkSigHash: string;
@@ -458,6 +461,9 @@ export const DICT: Record<Lang, Translations> = {
     invalidNotFoundBadge: "INVALID",
     unableToVerifyBadge: "UNABLE TO VERIFY",
     revokedBadge: "REVOKED",
+    witnessedCheckpointLabel: "Witnessed Checkpoint",
+    witnessTreeSizeLabel: "Tree Size",
+    witnessAcceptedAtLabel: "Witnessed At",
     versionNoticeLabel: "Version Notice:",
     scopeOfVerificationLabel: "Scope of Verification:",
     checkSigHash: "Ed25519 Signature & Hash",
@@ -799,6 +805,9 @@ export const DICT: Record<Lang, Translations> = {
     invalidNotFoundBadge: "अमान्य (INVALID)",
     unableToVerifyBadge: "सत्यापन असमर्थ (UNABLE TO VERIFY)",
     revokedBadge: "निरस्त (REVOKED)",
+    witnessedCheckpointLabel: "साक्षीकृत चेकपॉइंट",
+    witnessTreeSizeLabel: "ट्री आकार",
+    witnessAcceptedAtLabel: "साक्षी समय",
     versionNoticeLabel: "संस्करण सूचना:",
     scopeOfVerificationLabel: "सत्यापन का दायरा:",
     checkSigHash: "Ed25519 हस्ताक्षर और हैश",

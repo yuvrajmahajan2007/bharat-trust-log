@@ -300,10 +300,112 @@ def test_revoked_record_and_revocation_entry_report_revoked_and_unable_to_verify
         v_rev = client.post("/api/v1/verify", json={"record_number": rev["record_number"]}).json()
         assert v_orig["is_revoked"] is True
         assert v_orig["latest_version_action"] == "REVOKED"
+        assert v_orig["witness_checkpoint_seq"] is not None
+        assert v_orig["witness_tree_size"] is not None
+        assert v_orig["witness_accepted_at"] is not None
         assert "REVOKED" in v_orig["reason"]
         assert v_rev["is_revoked"] is True
         assert v_rev["record"]["status"] == "REVOKED"
         assert "REVOKED" in v_rev["reason"]
+
+        # Refusing AMENDED or REVOKED on an already revoked record (both parent and revocation entry)
+        amend_after_rev = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Illegal Amendment After Revocation",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Should be refused",
+                "record_action": "AMENDED",
+                "parent_record_number": orig["record_number"],
+            },
+            headers=headers,
+        )
+        assert amend_after_rev.status_code == 409
+
+        rev_of_rev = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Illegal Double Revocation",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Should be refused",
+                "record_action": "REVOKED",
+                "parent_record_number": rev["record_number"],
+            },
+            headers=headers,
+        )
+        assert rev_of_rev.status_code == 409
+
+        # Even if a newer AMENDED child exists in DB alongside a REVOKED child, verify still reports is_revoked=True
+        db = AuthSession()
+        rev_row = db.query(GovernmentRecord).filter(GovernmentRecord.record_number == rev["record_number"]).first()
+        rev_row.record_action = "AMENDED"
+        rev_row.status = "VERIFIED"
+        # Create an older REVOKED sibling reference by inserting/updating orig's first child scenario:
+        # Mark rev_row back as REVOKED? Instead, add a synthetic AMENDED child at higher log_index:
+        db.rollback()
+        db.close()
+
+        # Issue a second independent record, revoke it, then simulate an AMENDED child row in DB after revocation
+        orig2 = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Licence Two",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Issued before revocation 2",
+            },
+            headers=headers,
+        ).json()
+        rev2 = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Revocation Two",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Revoked 2",
+                "record_action": "REVOKED",
+                "parent_record_number": orig2["record_number"],
+            },
+            headers=headers,
+        ).json()
+        db = AuthSession()
+        # Temporarily insert a synthetic child row with record_action="AMENDED" pointing to orig2
+        last_rec = db.query(GovernmentRecord).order_by(desc(GovernmentRecord.log_index)).first()
+        db.add(
+            GovernmentRecord(
+                record_number="BTL-2026-099999",
+                log_index=last_rec.log_index + 1,
+                title="Post-Revocation Anomaly Amendment",
+                department="State Revenue & Land Records",
+                category="Licence",
+                issued_by="Collector",
+                summary="Anomaly row",
+                metadata_json="{}",
+                document_hash="d" * 64,
+                commitment_salt="e" * 64,
+                previous_hash=last_rec.document_hash,
+                merkle_root_at_issue="f" * 64,
+                signature_hex="1" * 128,
+                public_key_hex="2" * 64,
+                record_action="AMENDED",
+                version=3,
+                parent_record_number=orig2["record_number"],
+                status="VERIFIED",
+            )
+        )
+        db.commit()
+        db.close()
+
+        v_orig2 = client.post("/api/v1/verify", json={"record_number": orig2["record_number"]}).json()
+        assert v_orig2["is_revoked"] is True
+        assert "REVOKED" in v_orig2["reason"]
+        assert rev2["record_number"] in v_orig2["reason"]
 
         # Simulate Witness unreachable => UNABLE_TO_VERIFY (never verified=True)
         import app.api.routes.verify as verify_mod
