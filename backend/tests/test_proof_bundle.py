@@ -16,6 +16,7 @@ from witness.models import WitnessBase
 
 
 def test_proof_bundle_export_and_incomplete_before_checkpoint(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
     auth_db = tmp_path / "pb_auth.db"
     wit_db = tmp_path / "pb_wit.db"
     auth_eng = create_engine(f"sqlite:///{auth_db}", connect_args={"check_same_thread": False})

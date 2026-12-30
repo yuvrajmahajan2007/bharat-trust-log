@@ -4,14 +4,23 @@ from io import BytesIO
 import qrcode
 from qrcode.constants import ERROR_CORRECT_M
 
+from typing import Optional
+
 from app.core.config import get_settings
 
 
-def build_verification_url(record_number: str, document_hash: str) -> str:
+def build_verification_url(
+    record_number: str,
+    document_hash: str,
+    holder_token: Optional[str] = None,
+) -> str:
     """Build the citizen verification URL encoded inside a record's QR code."""
     settings = get_settings()
     base = settings.PUBLIC_VERIFY_BASE_URL.rstrip("/")
-    return f"{base}?record={record_number}&hash={document_hash}"
+    url = f"{base}?record={record_number}&hash={document_hash}"
+    if holder_token:
+        url = f"{url}&token={holder_token}"
+    return url
 
 
 def generate_qr_png_bytes(payload: str) -> bytes:

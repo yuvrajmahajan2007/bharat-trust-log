@@ -53,6 +53,8 @@ export interface GovernmentRecord {
   version: number;
   parent_record_number: string | null;
   claimed_issue_date?: string | null;
+  holder_token?: string | null;
+  qr_verification_url?: string | null;
   status: string;
   created_at: string;
 }
@@ -64,6 +66,9 @@ export interface MerkleProofStep {
 
 export interface VerifyResponse {
   verified: boolean;
+  verification_status?: "VALID" | "INVALID" | "UNABLE_TO_VERIFY";
+  is_revoked?: boolean;
+  witness_verified?: boolean;
   reason: string;
   integrity_disclaimer: string;
   record: GovernmentRecord | null;
@@ -267,12 +272,18 @@ export const api = {
     apiFetch<GovernmentRecord>(`/records/${encodeURIComponent(identifier)}`),
   getProtectedRecord: (identifier: string) =>
     apiFetch<GovernmentRecord>(`/records/department/protected/${encodeURIComponent(identifier)}`),
-  getRecordQr: (identifier: string) =>
-    apiFetch<RecordQrJson>(`/records/${encodeURIComponent(identifier)}/qr?format=json`),
-  getProofBundle: (identifier: string) =>
-    apiFetch<Record<string, unknown>>(`/records/${encodeURIComponent(identifier)}/proof-bundle`),
-  getProofBundleDownloadUrl: (identifier: string) =>
-    `${API_BASE_URL}/records/${encodeURIComponent(identifier)}/proof-bundle?download=true`,
+  getRecordQr: (identifier: string, holderToken?: string) => {
+    const tq = holderToken ? `&token=${encodeURIComponent(holderToken)}` : "";
+    return apiFetch<RecordQrJson>(`/records/${encodeURIComponent(identifier)}/qr?format=json${tq}`);
+  },
+  getProofBundle: (identifier: string, holderToken?: string) => {
+    const tq = holderToken ? `?token=${encodeURIComponent(holderToken)}` : "";
+    return apiFetch<Record<string, unknown>>(`/records/${encodeURIComponent(identifier)}/proof-bundle${tq}`);
+  },
+  getProofBundleDownloadUrl: (identifier: string, holderToken?: string) => {
+    const tq = holderToken ? `&token=${encodeURIComponent(holderToken)}` : "";
+    return `${API_BASE_URL}/records/${encodeURIComponent(identifier)}/proof-bundle?download=true${tq}`;
+  },
   verifyRecord: (payload: { record_number?: string; document_hash?: string }) =>
     apiFetch<VerifyResponse>("/verify", {
       method: "POST",

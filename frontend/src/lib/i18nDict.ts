@@ -121,8 +121,12 @@ export interface Translations {
   verifyingProofsMsg: string;
   docVerifiedTitle: string;
   verifyFailedTitle: string;
+  unableToVerifyTitle: string;
+  revokedRecordTitle: string;
   cryptoValidBadge: string;
   invalidNotFoundBadge: string;
+  unableToVerifyBadge: string;
+  revokedBadge: string;
   versionNoticeLabel: string;
   scopeOfVerificationLabel: string;
   checkSigHash: string;
@@ -149,6 +153,9 @@ export interface Translations {
   certTitle: string;
   certExtractSub: string;
   certVerifiedBadge: string;
+  certRevokedBadge: string;
+  certUnableBadge: string;
+  certInvalidBadge: string;
   certSupersededLabel: string;
   certFreshnessLabel: string;
   certFreshnessMissingCp: string;
@@ -439,8 +446,12 @@ export const DICT: Record<Lang, Translations> = {
     verifyingProofsMsg: "Verifying Cryptographic Proofs...",
     docVerifiedTitle: "Document Verified",
     verifyFailedTitle: "Verification Failed",
-    cryptoValidBadge: "CRYPTOGRAPHICALLY VALID",
-    invalidNotFoundBadge: "INVALID / NOT FOUND",
+    unableToVerifyTitle: "Unable to Verify Independently",
+    revokedRecordTitle: "Record Revoked",
+    cryptoValidBadge: "VALID",
+    invalidNotFoundBadge: "INVALID",
+    unableToVerifyBadge: "UNABLE TO VERIFY",
+    revokedBadge: "REVOKED",
     versionNoticeLabel: "Version Notice:",
     scopeOfVerificationLabel: "Scope of Verification:",
     checkSigHash: "Ed25519 Signature & Hash",
@@ -466,7 +477,10 @@ export const DICT: Record<Lang, Translations> = {
     certHeaderSub: "Bharat Trust Log — National Transparency Log Prototype",
     certTitle: "Cryptographic Verification Certificate",
     certExtractSub: "Public Verification Extract (Personal Recipient Details Redacted)",
-    certVerifiedBadge: "VERIFIED",
+    certVerifiedBadge: "VALID",
+    certRevokedBadge: "REVOKED",
+    certUnableBadge: "UNABLE TO VERIFY",
+    certInvalidBadge: "INVALID",
     certSupersededLabel: "Superseded Version Notice:",
     certFreshnessLabel: "Checkpoint Freshness Notice:",
     certFreshnessMissingCp:
@@ -767,8 +781,12 @@ export const DICT: Record<Lang, Translations> = {
     verifyingProofsMsg: "क्रिप्टोग्राफ़िक प्रमाण सत्यापित हो रहे हैं...",
     docVerifiedTitle: "दस्तावेज़ सत्यापित",
     verifyFailedTitle: "सत्यापन विफल",
-    cryptoValidBadge: "क्रिप्टोग्राफ़िक रूप से मान्य (VALID)",
-    invalidNotFoundBadge: "अमान्य / नहीं मिला",
+    unableToVerifyTitle: "स्वतंत्र रूप से सत्यापन करने में असमर्थ",
+    revokedRecordTitle: "अभिलेख निरस्त (REVOKED)",
+    cryptoValidBadge: "मान्य (VALID)",
+    invalidNotFoundBadge: "अमान्य (INVALID)",
+    unableToVerifyBadge: "सत्यापन असमर्थ (UNABLE TO VERIFY)",
+    revokedBadge: "निरस्त (REVOKED)",
     versionNoticeLabel: "संस्करण सूचना:",
     scopeOfVerificationLabel: "सत्यापन का दायरा:",
     checkSigHash: "Ed25519 हस्ताक्षर और हैश",
@@ -794,7 +812,10 @@ export const DICT: Record<Lang, Translations> = {
     certHeaderSub: "भारत ट्रस्ट लॉग — राष्ट्रीय पारदर्शिता लॉग प्रोटोटाइप",
     certTitle: "क्रिप्टोग्राफ़िक सत्यापन प्रमाणपत्र",
     certExtractSub: "सार्वजनिक सत्यापन उद्धरण (व्यक्तिगत प्राप्तकर्ता विवरण छिपाए गए)",
-    certVerifiedBadge: "सत्यापित (VERIFIED)",
+    certVerifiedBadge: "मान्य (VALID)",
+    certRevokedBadge: "निरस्त (REVOKED)",
+    certUnableBadge: "सत्यापन असमर्थ (UNABLE TO VERIFY)",
+    certInvalidBadge: "अमान्य (INVALID)",
     certSupersededLabel: "प्रतिस्थापित संस्करण सूचना:",
     certFreshnessLabel: "चेकपॉइंट नवीनता सूचना:",
     certFreshnessMissingCp:

@@ -2,6 +2,7 @@ export interface ParsedQrInput {
   ok: boolean;
   recordNumber?: string;
   documentHash?: string;
+  holderToken?: string;
   error?: string;
 }
 
@@ -39,6 +40,7 @@ export function parseQrVerificationInput(rawInput: string): ParsedQrInput {
 
   const record = (params.get("record") || "").trim();
   const hash = (params.get("hash") || "").trim();
+  const token = (params.get("token") || "").trim();
 
   if (!record && !hash) {
     return { ok: false, error: "QR URL must include a 'record' or 'hash' parameter." };
@@ -54,5 +56,6 @@ export function parseQrVerificationInput(rawInput: string): ParsedQrInput {
     ok: true,
     recordNumber: record || undefined,
     documentHash: hash ? hash.toLowerCase() : undefined,
+    holderToken: token || undefined,
   };
 }

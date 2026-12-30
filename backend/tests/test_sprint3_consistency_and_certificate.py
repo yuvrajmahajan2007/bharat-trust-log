@@ -9,9 +9,12 @@ from app.main import app as authority_app
 from app.models.checkpoint import SignedCheckpoint
 from app.services.auth import ROLE_AUDITOR, ROLE_ISSUING_OFFICER
 from tests.auth_helpers import create_user_and_login
+from tests.conftest import attach_isolated_witness
 
 
-def test_sprint3_consistency_inspector_and_certificate_apis(tmp_path: Path):
+def test_sprint3_consistency_inspector_and_certificate_apis(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
     db_path = tmp_path / "sprint3.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -111,3 +114,5 @@ def test_sprint3_consistency_inspector_and_certificate_apis(tmp_path: Path):
             assert ver["record"]["recipient_redacted"] is True
     finally:
         authority_app.dependency_overrides.clear()
+        cleanup_witness()
+        engine.dispose()

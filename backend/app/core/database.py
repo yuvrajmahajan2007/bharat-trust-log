@@ -53,6 +53,9 @@ def ensure_sqlite_additive_columns(target_engine: Any = None) -> None:
         if "claimed_issue_date" not in cols:
             with eng.begin() as conn:
                 conn.execute(text("ALTER TABLE government_records ADD COLUMN claimed_issue_date DATE"))
+        if "holder_token_hash" not in cols:
+            with eng.begin() as conn:
+                conn.execute(text("ALTER TABLE government_records ADD COLUMN holder_token_hash VARCHAR(64)"))
 
 
 def check_database_connection() -> bool:

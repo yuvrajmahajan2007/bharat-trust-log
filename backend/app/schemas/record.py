@@ -46,6 +46,8 @@ class RecordResponse(BaseModel):
     version: int
     parent_record_number: Optional[str]
     claimed_issue_date: Optional[date] = None
+    holder_token: Optional[str] = None
+    qr_verification_url: Optional[str] = None
     status: str
     created_at: datetime
 
@@ -90,6 +92,9 @@ class VerifyRequest(BaseModel):
 
 class VerifyResponse(BaseModel):
     verified: bool
+    verification_status: Literal["VALID", "INVALID", "UNABLE_TO_VERIFY"] = "INVALID"
+    is_revoked: bool = False
+    witness_verified: bool = False
     reason: str
     integrity_disclaimer: str
     record: Optional[PublicRecordResponse] = None

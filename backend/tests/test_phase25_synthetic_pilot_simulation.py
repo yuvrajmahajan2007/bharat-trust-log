@@ -47,6 +47,8 @@ def test_phase25_supervised_synthetic_land_records_pilot_simulation(tmp_path: Pa
     authority_app.dependency_overrides[get_db] = override_auth_db
     witness_app.dependency_overrides[get_witness_db] = override_wit_db
 
+    import app.api.routes.audit as audit_module
+    import app.api.routes.verify as verify_module
     import app.services.retry_queue as rq_module
 
     try:
@@ -57,7 +59,15 @@ def test_phase25_supervised_synthetic_land_records_pilot_simulation(tmp_path: Pa
                 hdrs["Content-Type"] = "application/json"
                 return wit_client.post("/witness/checkpoints", content=body, headers=hdrs)
 
+            def isolated_status(_url: str, log_id=None):
+                hdrs = compute_hmac_headers(DEV_FALLBACK_WITNESS_SECRET, "GET", "/witness/status", b"")
+                params = {"log_id": log_id} if log_id else None
+                r = wit_client.get("/witness/status", headers=hdrs, params=params)
+                return r.json() if r.status_code == 200 else None
+
             monkeypatch.setattr(rq_module, "default_post_to_witness", isolated_post)
+            monkeypatch.setattr(audit_module, "_fetch_witness_status", isolated_status)
+            monkeypatch.setattr(verify_module, "_fetch_witness_status", isolated_status)
 
             dept = "Maharashtra Revenue & Land Records (Synthetic)"
             officer_hdrs = create_user_and_login(auth_client, AuthSession, "p25.rev.officer", dept, ROLE_ISSUING_OFFICER)
@@ -192,7 +202,7 @@ def test_phase25_supervised_synthetic_land_records_pilot_simulation(tmp_path: Pa
 
             r_wit_eng = create_engine(f"sqlite:///{restored_wit}", connect_args={"check_same_thread": False})
             with sessionmaker(bind=r_wit_eng)() as rw_db:
-                assert rw_db.query(WitnessedCheckpoint).count() == 2
+                assert rw_db.query(WitnessedCheckpoint).count() == 4  # 2 auto-checkpoints + 2 manual syncs
             r_wit_eng.dispose()
 
             # 7. Isolated tampering test & detection

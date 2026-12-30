@@ -69,10 +69,44 @@ export function VerifiedCertificate({
             {t.certExtractSub}
           </p>
         </div>
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-600 bg-teal-50 px-3.5 py-1.5 text-xs font-bold text-teal-800">
-          <ShieldCheck className="h-4 w-4 text-teal-700" />
-          {t.certVerifiedBadge}
-        </div>
+        {(() => {
+          const isRevoked =
+            Boolean(verifyResult.is_revoked) ||
+            rec.record_action === "REVOKED" ||
+            rec.status === "REVOKED" ||
+            verifyResult.latest_version_action === "REVOKED";
+          const st = verifyResult.verification_status || (verifyResult.verified ? "VALID" : "INVALID");
+          if (isRevoked) {
+            return (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-600 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-800">
+                <ShieldCheck className="h-4 w-4 text-rose-700" />
+                {t.certRevokedBadge}
+              </div>
+            );
+          }
+          if (st === "UNABLE_TO_VERIFY") {
+            return (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-600 bg-amber-50 px-3.5 py-1.5 text-xs font-bold text-amber-900">
+                <ShieldCheck className="h-4 w-4 text-amber-700" />
+                {t.certUnableBadge}
+              </div>
+            );
+          }
+          if (st === "INVALID") {
+            return (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-600 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-800">
+                <ShieldCheck className="h-4 w-4 text-rose-700" />
+                {t.certInvalidBadge}
+              </div>
+            );
+          }
+          return (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-600 bg-teal-50 px-3.5 py-1.5 text-xs font-bold text-teal-800">
+              <ShieldCheck className="h-4 w-4 text-teal-700" />
+              {t.certVerifiedBadge}
+            </div>
+          );
+        })()}
       </div>
 
       {verifyResult.superseded_by && (

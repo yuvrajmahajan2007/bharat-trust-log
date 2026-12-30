@@ -8,9 +8,11 @@ from app.core.database import Base, get_db
 from app.main import app as authority_app
 from app.services.auth import ROLE_AUDITOR, ROLE_ISSUING_OFFICER
 from tests.auth_helpers import create_user_and_login
+from tests.conftest import attach_isolated_witness
 
 
-def test_sprint2_public_redaction_and_authorized_department_access(tmp_path: Path):
+def test_sprint2_public_redaction_and_authorized_department_access(tmp_path: Path, monkeypatch):
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
     db_path = tmp_path / "sprint2_privacy.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -110,3 +112,5 @@ def test_sprint2_public_redaction_and_authorized_department_access(tmp_path: Pat
             assert "not anonymization" in pb.json()["privacy_notice"].lower()
     finally:
         authority_app.dependency_overrides.clear()
+        cleanup_witness()
+        engine.dispose()

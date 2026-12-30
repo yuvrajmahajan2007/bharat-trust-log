@@ -41,6 +41,9 @@ def isolated_resilience_env(monkeypatch):
     monkeypatch.setattr(main_module, "engine", auth_engine)
     monkeypatch.setattr(main_module, "SessionLocal", AuthSession)
     monkeypatch.setattr(main_module, "seed_demo_records_if_empty", lambda _db: 0)
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
 
     def override_auth_db():
         db = AuthSession()

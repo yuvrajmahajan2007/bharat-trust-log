@@ -35,6 +35,9 @@ def _signed_wit_status(wit_client: TestClient):
 @pytest.fixture()
 def dual_isolated_env(monkeypatch):
     """Create isolated authority and witness SQLite databases + TestClients."""
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
     fd_auth, auth_db_path = tempfile.mkstemp(suffix="_auth.db")
     fd_wit, wit_db_path = tempfile.mkstemp(suffix="_witness.db")
     os.close(fd_auth)

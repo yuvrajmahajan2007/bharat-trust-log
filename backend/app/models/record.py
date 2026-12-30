@@ -35,6 +35,7 @@ class GovernmentRecord(Base):
     commitment_salt: Mapped[str] = mapped_column(
         String(64), nullable=False, default=lambda: secrets.token_hex(32)
     )
+    holder_token_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
     previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     merkle_root_at_issue: Mapped[str] = mapped_column(String(64), nullable=False)
     signature_hex: Mapped[str] = mapped_column(String(128), nullable=False)

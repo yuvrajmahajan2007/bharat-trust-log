@@ -14,6 +14,7 @@ from app.services.checkpoint import issue_signed_checkpoint
 from app.services.integrity import evaluate_backdating_discrepancy, run_full_log_integrity_audit
 from scripts.verify_cli import verify_proof_bundle
 from tests.auth_helpers import create_user_and_login
+from tests.conftest import attach_isolated_witness
 
 
 def _isolated_client(tmp_path: Path):
@@ -50,7 +51,8 @@ def _issue_record(client: TestClient, headers: dict, title: str, claimed_issue_d
     return res.json()
 
 
-def test_backdating_matching_and_within_tolerance_dates(tmp_path):
+def test_backdating_matching_and_within_tolerance_dates(tmp_path, monkeypatch):
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
     client, SessionLocal, engine = _isolated_client(tmp_path)
     try:
         db = SessionLocal()
@@ -74,10 +76,13 @@ def test_backdating_matching_and_within_tolerance_dates(tmp_path):
         db.close()
     finally:
         app.dependency_overrides.clear()
+        cleanup_witness()
         engine.dispose()
 
 
-def test_backdating_discrepancy_alert_and_checkpoint_vs_fallback(tmp_path):
+def test_backdating_discrepancy_alert_and_checkpoint_vs_fallback(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
     client, SessionLocal, engine = _isolated_client(tmp_path)
     try:
         db = SessionLocal()
@@ -87,9 +92,9 @@ def test_backdating_discrepancy_alert_and_checkpoint_vs_fallback(tmp_path):
         old_date = (datetime.now(timezone.utc).date() - timedelta(days=15)).isoformat()
         rec = _issue_record(client, headers, "Backdated Certificate", old_date)
 
-        # Before checkpointing: weaker server_created_at source
+        # Before checkpointing: weaker server_created_at source (UNABLE_TO_VERIFY until witnessed)
         v_pre = client.post("/api/v1/verify", json={"record_number": rec["record_number"]}).json()
-        assert v_pre["verified"] is True
+        assert v_pre["verification_status"] == "UNABLE_TO_VERIFY"
         assert v_pre["date_verification_status"] == "SUSPICIOUS_BACKDATING_REVIEW_REQUIRED"
         assert v_pre["date_discrepancy_days"] >= 14
         assert "server_created_at" in v_pre["date_timestamp_source"]
@@ -108,6 +113,7 @@ def test_backdating_discrepancy_alert_and_checkpoint_vs_fallback(tmp_path):
         db.close()
     finally:
         app.dependency_overrides.clear()
+        cleanup_witness()
         engine.dispose()
 
 
@@ -138,7 +144,8 @@ def test_tampering_with_claimed_issue_date_detected(tmp_path):
         engine.dispose()
 
 
-def test_legacy_record_without_claimed_issue_date_and_timezone_boundaries(tmp_path):
+def test_legacy_record_without_claimed_issue_date_and_timezone_boundaries(tmp_path, monkeypatch):
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
     client, SessionLocal, engine = _isolated_client(tmp_path)
     try:
         db = SessionLocal()
@@ -173,6 +180,7 @@ def test_legacy_record_without_claimed_issue_date_and_timezone_boundaries(tmp_pa
         db.close()
     finally:
         app.dependency_overrides.clear()
+        cleanup_witness()
         engine.dispose()
 
 
