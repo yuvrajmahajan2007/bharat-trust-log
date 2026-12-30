@@ -28,6 +28,7 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "https://btl-web-cop4.onrender.com",
+        "https://bharat-trust-log-eight.vercel.app",
     ]
 
     KEY_PROVIDER: str = "local_dev"
@@ -53,6 +54,8 @@ class Settings(BaseSettings):
     WITNESS_WORKER_POLL_SECONDS: float = 5.0
     AUTH_SESSION_TTL_MINUTES: int = 30
     DEMO_USER_PASSWORD: str = ""
+    BACKDATING_TIMEZONE: str = "Asia/Kolkata"
+    BACKDATING_TOLERANCE_DAYS: int = 1
 
     def get_witness_base_url(self) -> str:
         """Return validated witness base URL, requiring HTTPS for production or non-local targets."""

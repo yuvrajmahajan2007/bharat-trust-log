@@ -1,5 +1,15 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (process.env.NODE_ENV === "production") {
+    return "";
+  }
+  return "http://localhost:8000/api/v1";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export interface HealthResponse {
   status: string;
@@ -19,6 +29,7 @@ export interface RecordCreatePayload {
   metadata?: Record<string, string>;
   record_action?: "ISSUED" | "AMENDED" | "REVOKED";
   parent_record_number?: string;
+  claimed_issue_date?: string;
 }
 
 export interface GovernmentRecord {
@@ -41,6 +52,7 @@ export interface GovernmentRecord {
   record_action: string;
   version: number;
   parent_record_number: string | null;
+  claimed_issue_date?: string | null;
   status: string;
   created_at: string;
 }
@@ -61,6 +73,9 @@ export interface VerifyResponse {
   signature_valid: boolean;
   merkle_inclusion_valid: boolean;
   chain_link_valid: boolean;
+  date_verification_status?: string | null;
+  date_discrepancy_days?: number | null;
+  date_timestamp_source?: string | null;
   merkle_proof: MerkleProofStep[];
 }
 
@@ -69,6 +84,10 @@ export interface IntegrityAlert {
   alert_type: string;
   record_number: string | null;
   log_index: number | null;
+  claimed_issue_date?: string | null;
+  trusted_log_date?: string | null;
+  timestamp_source?: string | null;
+  discrepancy_days?: number | null;
   message: string;
 }
 
@@ -190,12 +209,18 @@ export function getStoredAuthToken(): string | null {
 }
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  if (!API_BASE_URL) {
+    throw new Error(
+      "NEXT_PUBLIC_API_URL is not configured for production. Set NEXT_PUBLIC_API_URL to your deployed Authority API URL ending with /api/v1."
+    );
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const token = getStoredAuthToken();
   const authHeaders: Record<string, string> = token
     ? { Authorization: `Bearer ${token}` }
     : {};
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...options,
     credentials: "include",
     headers: {

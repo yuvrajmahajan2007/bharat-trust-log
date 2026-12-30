@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -22,6 +22,7 @@ class RecordCreate(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
     record_action: Literal["ISSUED", "AMENDED", "REVOKED"] = "ISSUED"
     parent_record_number: Optional[str] = Field(default=None, max_length=64)
+    claimed_issue_date: Optional[date] = None
 
 
 class RecordResponse(BaseModel):
@@ -44,6 +45,7 @@ class RecordResponse(BaseModel):
     record_action: str
     version: int
     parent_record_number: Optional[str]
+    claimed_issue_date: Optional[date] = None
     status: str
     created_at: datetime
 
@@ -71,6 +73,7 @@ class PublicRecordResponse(BaseModel):
     record_action: str
     version: int
     parent_record_number: Optional[str]
+    claimed_issue_date: Optional[date] = None
     status: str
     created_at: datetime
 
@@ -96,6 +99,9 @@ class VerifyResponse(BaseModel):
     signature_valid: bool
     merkle_inclusion_valid: bool
     chain_link_valid: bool
+    date_verification_status: Optional[str] = None
+    date_discrepancy_days: Optional[int] = None
+    date_timestamp_source: Optional[str] = None
     merkle_proof: List[MerkleProofStep] = Field(default_factory=list)
 
 
@@ -104,6 +110,10 @@ class IntegrityAlert(BaseModel):
     alert_type: str
     record_number: Optional[str] = None
     log_index: Optional[int] = None
+    claimed_issue_date: Optional[str] = None
+    trusted_log_date: Optional[str] = None
+    timestamp_source: Optional[str] = None
+    discrepancy_days: Optional[int] = None
     message: str
 
 
@@ -209,6 +219,7 @@ class ProofBundleCanonicalPayload(BaseModel):
     version: int
     parent_record_number: str
     commitment_salt: str = ""
+    claimed_issue_date: Optional[str] = None
 
 
 class ProofBundleResponse(BaseModel):

@@ -1,9 +1,13 @@
 import json
-from typing import List, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import asc
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.models.checkpoint import SignedCheckpoint
 from app.models.record import GovernmentRecord
 from app.schemas.record import IntegrityAlert
 from app.services.crypto import (
@@ -16,6 +20,85 @@ from app.services.merkle import compute_merkle_root
 GENESIS_PREVIOUS_HASH = "0" * 64
 
 
+def _parse_iso_utc(ts_str: str) -> Optional[datetime]:
+    try:
+        dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _resolve_timezone(tz_name: str):
+    clean = (tz_name or "UTC").strip()
+    try:
+        return ZoneInfo(clean)
+    except Exception:
+        if clean in {"Asia/Kolkata", "Asia/Calcutta", "IST"}:
+            return timezone(timedelta(hours=5, minutes=30))
+        return timezone.utc
+
+
+def evaluate_backdating_discrepancy(
+    rec: GovernmentRecord,
+    checkpoints_asc: List[SignedCheckpoint],
+    tz_name: str,
+    tolerance_days: int,
+) -> Tuple[Optional[IntegrityAlert], str, Optional[int], str]:
+    """
+    Compare claimed_issue_date against the earliest checkpoint covering rec.log_index
+    (strongest available anchor), falling back to rec.created_at (explicitly labelled weaker).
+    Returns (alert_or_none, status_label, discrepancy_days, timestamp_source).
+    """
+    if rec.claimed_issue_date is None:
+        return None, "NOT_PERFORMED", None, "none"
+
+    tz = _resolve_timezone(tz_name)
+
+    covering_cp = next(
+        (cp for cp in checkpoints_asc if cp.tree_size > rec.log_index),
+        None,
+    )
+    trusted_dt: Optional[datetime] = None
+    timestamp_source = "server_created_at (weaker: not yet checkpointed)"
+    if covering_cp is not None:
+        parsed_cp_dt = _parse_iso_utc(covering_cp.timestamp)
+        if parsed_cp_dt is not None:
+            trusted_dt = parsed_cp_dt
+            timestamp_source = f"first_checkpoint_seq_{covering_cp.checkpoint_seq}"
+
+    if trusted_dt is None:
+        created_dt = rec.created_at
+        if created_dt.tzinfo is None:
+            created_dt = created_dt.replace(tzinfo=timezone.utc)
+        trusted_dt = created_dt.astimezone(timezone.utc)
+
+    trusted_local_date = trusted_dt.astimezone(tz).date()
+    discrepancy_days = (trusted_local_date - rec.claimed_issue_date).days
+
+    if discrepancy_days > tolerance_days:
+        alert = IntegrityAlert(
+            severity="MEDIUM",
+            alert_type="CLAIMED_ISSUE_DATE_PRECEDES_LOG_DATE",
+            record_number=rec.record_number,
+            log_index=rec.log_index,
+            claimed_issue_date=rec.claimed_issue_date.isoformat(),
+            trusted_log_date=trusted_local_date.isoformat(),
+            timestamp_source=timestamp_source,
+            discrepancy_days=discrepancy_days,
+            message=(
+                f"Suspicious date discrepancy requiring review: {rec.record_number} claims issue date "
+                f"{rec.claimed_issue_date.isoformat()}, which precedes trusted logging date "
+                f"{trusted_local_date.isoformat()} ({timestamp_source}) by {discrepancy_days} day(s) "
+                f"(tolerance: {tolerance_days} day(s)). Note: legitimate delayed submission is possible."
+            ),
+        )
+        return alert, "SUSPICIOUS_BACKDATING_REVIEW_REQUIRED", discrepancy_days, timestamp_source
+
+    return None, "WITHIN_TOLERANCE", discrepancy_days, timestamp_source
+
+
 def run_full_log_integrity_audit(db: Session) -> Tuple[str, str, List[IntegrityAlert]]:
     """
     Walk the entire transparency log in log_index order and verify:
@@ -24,8 +107,11 @@ def run_full_log_integrity_audit(db: Session) -> Tuple[str, str, List[IntegrityA
     3. Canonical SHA-256 digest integrity (detects rewritten fields)
     4. Ed25519 signature validity
     5. Prefix Merkle root consistency
+    6. Backdating discrepancy checks (claimed_issue_date vs earliest checkpoint / created_at)
     """
+    settings = get_settings()
     records = db.query(GovernmentRecord).order_by(asc(GovernmentRecord.log_index)).all()
+    checkpoints_asc = db.query(SignedCheckpoint).order_by(asc(SignedCheckpoint.checkpoint_seq)).all()
     alerts: List[IntegrityAlert] = []
     running_hashes: List[str] = []
 
@@ -82,6 +168,7 @@ def run_full_log_integrity_audit(db: Session) -> Tuple[str, str, List[IntegrityA
                 version=rec.version,
                 parent_record_number=rec.parent_record_number,
                 commitment_salt=rec.commitment_salt,
+                claimed_issue_date=rec.claimed_issue_date,
             )
         )
         if recomputed_hash != rec.document_hash:
@@ -122,6 +209,16 @@ def run_full_log_integrity_audit(db: Session) -> Tuple[str, str, List[IntegrityA
                 )
             )
 
+        backdating_alert, _, _, _ = evaluate_backdating_discrepancy(
+            rec=rec,
+            checkpoints_asc=checkpoints_asc,
+            tz_name=settings.BACKDATING_TIMEZONE,
+            tolerance_days=settings.BACKDATING_TOLERANCE_DAYS,
+        )
+        if backdating_alert is not None:
+            alerts.append(backdating_alert)
+
     current_root = compute_merkle_root(running_hashes)
-    status = "COMPROMISED" if alerts else "HEALTHY"
+    has_high_alert = any(a.severity == "HIGH" for a in alerts)
+    status = "COMPROMISED" if has_high_alert else "HEALTHY"
     return status, current_root, alerts

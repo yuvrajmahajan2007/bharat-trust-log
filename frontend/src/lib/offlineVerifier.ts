@@ -228,7 +228,11 @@ export async function verifyProofBundleOffline(
       detail: "Missing canonical_payload or document_hash.",
     });
   } else {
-    const recomputed = await sha256Hex(canonicalJsonStringify(payload));
+    const canonicalCopy: Record<string, unknown> = { ...payload };
+    if (canonicalCopy.claimed_issue_date == null || canonicalCopy.claimed_issue_date === "") {
+      delete canonicalCopy.claimed_issue_date;
+    }
+    const recomputed = await sha256Hex(canonicalJsonStringify(canonicalCopy));
     const ok = recomputed === docHash.trim().toLowerCase();
     checks.push({
       id: "sha256",

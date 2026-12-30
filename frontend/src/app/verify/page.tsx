@@ -669,6 +669,26 @@ function VerifyContent() {
                     {new Date(result.record.created_at).toLocaleString()}
                   </p>
                 </div>
+                <div>
+                  <span className="text-xs font-semibold text-slate-500">Claimed Issue Date</span>
+                  <p className="font-medium text-[#0A2540]">
+                    {result.record.claimed_issue_date || "Not specified (date verification not performed)"}
+                  </p>
+                  {result.date_verification_status && result.date_verification_status !== "NOT_PERFORMED" && (
+                    <span
+                      className={`mt-1 inline-block rounded px-2 py-0.5 text-[11px] font-semibold ${
+                        result.date_verification_status === "SUSPICIOUS_BACKDATING_REVIEW_REQUIRED"
+                          ? "bg-amber-100 text-amber-900"
+                          : "bg-teal-100 text-teal-800"
+                      }`}
+                    >
+                      {result.date_verification_status}
+                      {typeof result.date_discrepancy_days === "number"
+                        ? ` (${result.date_discrepancy_days}d, ${result.date_timestamp_source || "log"})`
+                        : ""}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div>

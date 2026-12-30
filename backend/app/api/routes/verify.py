@@ -5,7 +5,9 @@ from sqlalchemy import asc, desc
 from sqlalchemy.orm import Session
 
 from app.api.routes.records import GENESIS_PREVIOUS_HASH, _to_public_response
+from app.core.config import get_settings
 from app.core.database import get_db
+from app.models.checkpoint import SignedCheckpoint
 from app.models.record import AuditEvent, GovernmentRecord
 from app.schemas.record import MerkleProofStep, VerifyRequest, VerifyResponse
 from app.services.crypto import (
@@ -13,6 +15,7 @@ from app.services.crypto import (
     sha256_hex,
     verify_digest_signature,
 )
+from app.services.integrity import evaluate_backdating_discrepancy
 from app.services.merkle import (
     compute_merkle_root,
     get_inclusion_proof,
@@ -86,6 +89,7 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
             version=record.version,
             parent_record_number=record.parent_record_number,
             commitment_salt=record.commitment_salt,
+            claimed_issue_date=record.claimed_issue_date,
         )
     )
     hash_intact = recomputed_hash == record.document_hash
@@ -142,6 +146,15 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
     )
     db.commit()
 
+    settings = get_settings()
+    checkpoints_asc = db.query(SignedCheckpoint).order_by(asc(SignedCheckpoint.checkpoint_seq)).all()
+    _, date_status, discrepancy_days, ts_source = evaluate_backdating_discrepancy(
+        rec=record,
+        checkpoints_asc=checkpoints_asc,
+        tz_name=settings.BACKDATING_TIMEZONE,
+        tolerance_days=settings.BACKDATING_TOLERANCE_DAYS,
+    )
+
     return VerifyResponse(
         verified=verified,
         reason=reason,
@@ -153,5 +166,8 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         signature_valid=signature_valid and hash_intact,
         merkle_inclusion_valid=merkle_inclusion_valid,
         chain_link_valid=chain_link_valid,
+        date_verification_status=date_status,
+        date_discrepancy_days=discrepancy_days,
+        date_timestamp_source=ts_source,
         merkle_proof=[MerkleProofStep(**step) for step in proof_dicts],
     )

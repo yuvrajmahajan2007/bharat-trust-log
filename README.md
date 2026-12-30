@@ -308,6 +308,10 @@ Measured via `backend/tests/benchmark_sprint5.py` (isolated SQLite `TestClient` 
 ---
 
 ## 6. Hackathon & Release Documentation
+- [Vercel & Render Deployment Checklist](docs/VERCEL_RENDER_DEPLOYMENT_CHECKLIST.md)
+- [Final Implementation Status](docs/FINAL_IMPLEMENTATION_STATUS.md)
+- [Competition Demo Runbook](docs/COMPETITION_DEMO_RUNBOOK.md)
+- [Backdating Discrepancy Detection Design](docs/BACKDATING_DETECTION_DESIGN.md)
 - [Final Hackathon Release Report](docs/hackathon/FINAL_HACKATHON_RELEASE_REPORT.md)
 - [Project Features & Evidence Matrix](docs/hackathon/PROJECT_FEATURES_AND_EVIDENCE.md)
 - [Final Demo Quick Reference](docs/hackathon/FINAL_DEMO_QUICK_REFERENCE.md)

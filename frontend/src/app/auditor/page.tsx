@@ -447,10 +447,26 @@ export default function AuditorDashboardPage() {
                 {summary.integrity_alerts.map((alert, i) => (
                   <div
                     key={i}
-                    className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs text-rose-900"
+                    className={`rounded-xl border bg-white px-4 py-2.5 text-xs ${
+                      alert.severity === "MEDIUM"
+                        ? "border-amber-200 text-amber-950"
+                        : "border-rose-200 text-rose-900"
+                    }`}
                   >
-                    <span className="font-mono font-bold">[{alert.alert_type}]</span>{" "}
-                    {alert.message}
+                    <div>
+                      <span className="font-mono font-bold">[{alert.severity} • {alert.alert_type}]</span>{" "}
+                      {alert.message}
+                    </div>
+                    {alert.alert_type === "CLAIMED_ISSUE_DATE_PRECEDES_LOG_DATE" && (
+                      <div className="mt-1.5 flex flex-wrap gap-3 font-mono text-[11px] text-amber-800">
+                        {alert.claimed_issue_date && <span>Claimed: {alert.claimed_issue_date}</span>}
+                        {alert.trusted_log_date && <span>Trusted Log Date: {alert.trusted_log_date}</span>}
+                        {typeof alert.discrepancy_days === "number" && (
+                          <span>Discrepancy: {alert.discrepancy_days}d</span>
+                        )}
+                        {alert.timestamp_source && <span>Source: {alert.timestamp_source}</span>}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

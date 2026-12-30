@@ -74,6 +74,7 @@ def verify_proof_bundle(
             version=int(cpayload.get("version", 1)),
             parent_record_number=cpayload.get("parent_record_number") or "",
             commitment_salt=str(cpayload.get("commitment_salt", "")),
+            claimed_issue_date=cpayload.get("claimed_issue_date"),
         )
         computed_hash = sha256_hex(canonical_str)
         hash_ok = computed_hash == expected_doc_hash

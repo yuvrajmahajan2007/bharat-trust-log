@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import secrets
+from typing import Optional
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy import Date, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -42,6 +43,7 @@ class GovernmentRecord(Base):
     record_action: Mapped[str] = mapped_column(String(32), default="ISSUED", nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     parent_record_number: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    claimed_issue_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
 
     status: Mapped[str] = mapped_column(String(32), default="VERIFIED", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, engine
+from app.core.database import Base, SessionLocal, engine, ensure_sqlite_additive_columns
 from app.services.retry_queue import process_pending_queue
 from app.services.seed import seed_demo_records_if_empty, seed_demo_users_if_empty
 
@@ -31,6 +31,7 @@ async def _witness_retry_worker() -> None:
 async def lifespan(_: FastAPI):
     """Initialize database tables, seed synthetic demo data, and start retry worker."""
     Base.metadata.create_all(bind=engine)
+    ensure_sqlite_additive_columns(engine)
     db = SessionLocal()
     try:
         seed_demo_records_if_empty(db)

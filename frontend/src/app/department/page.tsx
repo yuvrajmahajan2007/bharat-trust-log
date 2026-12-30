@@ -47,6 +47,7 @@ export default function DepartmentDashboardPage() {
   const [referenceCode, setReferenceCode] = useState("");
   const [recordAction, setRecordAction] = useState<"ISSUED" | "AMENDED" | "REVOKED">("ISSUED");
   const [parentRecordNumber, setParentRecordNumber] = useState("");
+  const [claimedIssueDate, setClaimedIssueDate] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +72,7 @@ export default function DepartmentDashboardPage() {
           recordAction !== "ISSUED" && parentRecordNumber.trim()
             ? parentRecordNumber.trim()
             : undefined,
+        claimed_issue_date: claimedIssueDate || undefined,
       });
       setCreatedRecord(record);
       const qr = await api.getRecordQr(record.record_number);
@@ -81,6 +83,7 @@ export default function DepartmentDashboardPage() {
       setSummary("");
       setReferenceCode("");
       setParentRecordNumber("");
+      setClaimedIssueDate("");
       setRecordAction("ISSUED");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to anchor record");
@@ -267,6 +270,18 @@ export default function DepartmentDashboardPage() {
               value={referenceCode}
               onChange={(e) => setReferenceCode(e.target.value)}
               placeholder={t.deptRefCodePlaceholder}
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+              Claimed Issue Date (Optional — Backdating Check)
+            </label>
+            <input
+              type="date"
+              value={claimedIssueDate}
+              onChange={(e) => setClaimedIssueDate(e.target.value)}
               className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
             />
           </div>

@@ -97,6 +97,7 @@ def _to_public_response(record: GovernmentRecord) -> PublicRecordResponse:
         record_action=record.record_action,
         version=record.version,
         parent_record_number=record.parent_record_number,
+        claimed_issue_date=record.claimed_issue_date,
         status=record.status,
         created_at=record.created_at,
     )
@@ -126,6 +127,7 @@ def _to_response(record: GovernmentRecord) -> RecordResponse:
         record_action=record.record_action,
         version=record.version,
         parent_record_number=record.parent_record_number,
+        claimed_issue_date=record.claimed_issue_date,
         status=record.status,
         created_at=record.created_at,
     )
@@ -196,6 +198,7 @@ def _anchor_record_internal(
         version=version,
         parent_record_number=payload.parent_record_number,
         commitment_salt=commitment_salt,
+        claimed_issue_date=payload.claimed_issue_date,
     )
     document_hash = sha256_hex(canonical)
     signature_hex, public_key_hex = sign_digest_hex(document_hash)
@@ -228,6 +231,7 @@ def _anchor_record_internal(
         record_action=payload.record_action,
         version=version,
         parent_record_number=payload.parent_record_number,
+        claimed_issue_date=payload.claimed_issue_date,
         status="REVOKED" if payload.record_action == "REVOKED" else "VERIFIED",
     )
     db.add(record)
@@ -510,6 +514,7 @@ def get_record_proof_bundle(
             version=record.version,
             parent_record_number=record.parent_record_number or "",
             commitment_salt=record.commitment_salt,
+            claimed_issue_date=record.claimed_issue_date.isoformat() if record.claimed_issue_date else None,
         ),
         document_hash=record.document_hash,
         signature_hex=record.signature_hex,

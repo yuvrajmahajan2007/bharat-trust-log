@@ -1,6 +1,6 @@
 from typing import Any, Dict, Generator
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
@@ -40,6 +40,19 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def ensure_sqlite_additive_columns(target_engine: Any = None) -> None:
+    """Safely add nullable additive columns to pre-existing SQLite dev/test tables."""
+    eng = target_engine or engine
+    if not str(eng.url).startswith("sqlite"):
+        return
+    insp = inspect(eng)
+    if "government_records" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("government_records")}
+        if "claimed_issue_date" not in cols:
+            with eng.begin() as conn:
+                conn.execute(text("ALTER TABLE government_records ADD COLUMN claimed_issue_date DATE"))
 
 
 def check_database_connection() -> bool:

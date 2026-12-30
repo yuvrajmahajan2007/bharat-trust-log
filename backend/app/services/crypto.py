@@ -1,7 +1,8 @@
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -33,9 +34,10 @@ def canonical_record_payload(
     version: int = 1,
     parent_record_number: str | None = None,
     commitment_salt: str = "",
+    claimed_issue_date: Optional[date | str] = None,
 ) -> str:
     """Build deterministic JSON representation for hashing a government record."""
-    payload = {
+    payload: Dict[str, Any] = {
         "record_number": record_number,
         "log_index": log_index,
         "title": title,
@@ -51,6 +53,10 @@ def canonical_record_payload(
         "parent_record_number": parent_record_number or "",
         "commitment_salt": commitment_salt,
     }
+    if isinstance(claimed_issue_date, date):
+        payload["claimed_issue_date"] = claimed_issue_date.isoformat()
+    elif isinstance(claimed_issue_date, str) and claimed_issue_date.strip():
+        payload["claimed_issue_date"] = claimed_issue_date.strip()
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
