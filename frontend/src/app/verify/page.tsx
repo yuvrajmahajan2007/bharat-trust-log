@@ -25,6 +25,7 @@ import {
 import { parseQrVerificationInput } from "@/lib/qrHelper";
 import { HashPill } from "@/components/HashPill";
 import { MerkleTreeExplorer } from "@/components/MerkleTreeExplorer";
+import { QrScannerPanel } from "@/components/QrScannerPanel";
 import { StatusBadge } from "@/components/StatusBadge";
 import { VerifiedCertificate } from "@/components/VerifiedCertificate";
 import { useLanguage } from "@/lib/i18n";
@@ -198,19 +199,26 @@ function VerifyContent() {
     }
   }, [initialRecord, initialHash, runVerification]);
 
+  const processQrPayload = useCallback(
+    async (rawPayload: string) => {
+      setError(null);
+      const parsed = parseQrVerificationInput(rawPayload);
+      if (!parsed.ok) {
+        setError(parsed.error || "Invalid QR URL.");
+        return;
+      }
+      const rec = parsed.recordNumber || "";
+      const h = parsed.documentHash || "";
+      setRecordNumber(rec);
+      setDocumentHash(h);
+      if (parsed.holderToken) setHolderToken(parsed.holderToken);
+      await runVerification(rec, h);
+    },
+    [runVerification]
+  );
+
   const handleQrUrlSubmit = async () => {
-    setError(null);
-    const parsed = parseQrVerificationInput(qrUrlInput);
-    if (!parsed.ok) {
-      setError(parsed.error || "Invalid QR URL.");
-      return;
-    }
-    const rec = parsed.recordNumber || "";
-    const h = parsed.documentHash || "";
-    setRecordNumber(rec);
-    setDocumentHash(h);
-    if (parsed.holderToken) setHolderToken(parsed.holderToken);
-    await runVerification(rec, h);
+    await processQrPayload(qrUrlInput);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -472,6 +480,7 @@ function VerifyContent() {
               {t.qrParseBtn}
             </button>
           </div>
+          <QrScannerPanel onDecoded={processQrPayload} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

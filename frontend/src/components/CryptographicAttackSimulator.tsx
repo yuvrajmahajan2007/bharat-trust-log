@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertOctagon,
+  BarChart3,
   CheckCircle2,
   CopyCheck,
   FileWarning,
   GitBranch,
   GitFork,
+  KeyRound,
   Layers,
+  Play,
+  Scissors,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
@@ -17,8 +21,12 @@ import { api, CheckpointInfo } from "@/lib/api";
 import {
   AttackLabReport,
   AttackScenarioId,
+  buildSyntheticBundleForTree,
+  flipHexPrefix,
+  generateEd25519KeyPair,
   runAttackLabScenario,
 } from "@/lib/attackLab";
+import { AttackEngineSummary, runAutomatedAttackEngine } from "@/lib/attackEngine";
 import * as offlineVerifier from "@/lib/offlineVerifier";
 import { StatusBadge } from "@/components/StatusBadge";
 
@@ -46,12 +54,6 @@ async function sha256HexBrowser(input: string): Promise<string> {
     .join("");
 }
 
-function flipHexPrefix(hex: string): string {
-  if (!hex || hex.length < 4) return "deadbeef";
-  const replacement = hex.startsWith("0000") ? "ffff" : "0000";
-  return `${replacement}${hex.slice(4)}`;
-}
-
 export function CryptographicAttackSimulator({
   latestRecordNumber,
   latestCheckpoint,
@@ -62,17 +64,62 @@ export function CryptographicAttackSimulator({
   const [labRunning, setLabRunning] = useState<AttackScenarioId | null>(null);
   const [labReport, setLabReport] = useState<AttackLabReport | null>(null);
   const [labError, setLabError] = useState<string | null>(null);
+  const [engineRunning, setEngineRunning] = useState(false);
+  const [engineProgress, setEngineProgress] = useState<{ done: number; total: number }>({
+    done: 0,
+    total: 1000,
+  });
+  const [engineSummary, setEngineSummary] = useState<AttackEngineSummary | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleRunAttackLab = async (scenario: AttackScenarioId) => {
     setLabRunning(scenario);
     setLabError(null);
     try {
       const report = await runAttackLabScenario(scenario, offlineVerifier);
-      setLabReport(report);
+      if (mountedRef.current) setLabReport(report);
     } catch (err) {
-      setLabError(err instanceof Error ? err.message : "Attack Lab scenario failed.");
+      if (mountedRef.current) {
+        setLabError(err instanceof Error ? err.message : "Attack Lab scenario failed.");
+      }
     } finally {
-      setLabRunning(null);
+      if (mountedRef.current) setLabRunning(null);
+    }
+  };
+
+  const handleRun1000Engine = async () => {
+    setEngineRunning(true);
+    setEngineError(null);
+    setEngineProgress({ done: 0, total: 1000 });
+    try {
+      const summary = await runAutomatedAttackEngine(
+        offlineVerifier,
+        { buildSyntheticBundleForTree, flipHexPrefix, generateEd25519KeyPair },
+        {
+          seed: 2027,
+          totalCases: 1000,
+          cleanControlCount: 200,
+          batchSize: 25,
+          onProgress: (done, total) => {
+            if (mountedRef.current) setEngineProgress({ done, total });
+          },
+        }
+      );
+      if (mountedRef.current) setEngineSummary(summary);
+    } catch (err) {
+      if (mountedRef.current) {
+        setEngineError(err instanceof Error ? err.message : "Automated Attack Engine failed.");
+      }
+    } finally {
+      if (mountedRef.current) setEngineRunning(false);
     }
   };
 
@@ -425,6 +472,74 @@ export function CryptographicAttackSimulator({
               </div>
             </div>
           </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("authority_sig_forgery")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <KeyRound className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "authority_sig_forgery" ? "Running..." : "5. Authority Sig Forgery"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Forge bytes in Ed25519 signature_hex without altering payload.
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("witness_sig_forgery")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "witness_sig_forgery" ? "Running..." : "6. Witness Receipt Forgery"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Alter witness_signature_hex on a valid Authority checkpoint.
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("truncated_proof")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <Scissors className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "truncated_proof" ? "Running..." : "7. Truncated Merkle Proof"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Drop a sibling step so RFC 9162 proof stops short of root.
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRunAttackLab("cross_field_spoof")}
+            disabled={labRunning !== null}
+            className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left hover:border-rose-300 hover:bg-rose-50/60 transition disabled:opacity-60"
+          >
+            <Layers className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#0A2540]">
+                {labRunning === "cross_field_spoof" ? "Running..." : "8. tree_size / seq Spoofing"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600">
+                Spoof tree_size & checkpoint_seq across bundle and witness receipt.
+              </div>
+            </div>
+          </button>
         </div>
 
         {labError && (
@@ -519,6 +634,69 @@ export function CryptographicAttackSimulator({
                   <li key={idx}>{reason}</li>
                 ))}
               </ul>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 1,000-Case Automated Attack Testing Engine */}
+      <div className="mt-8 border-t border-slate-200 pt-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700">
+              <BarChart3 className="h-4 w-4" />
+              1,000-Case Automated Attack Testing Engine (Seeded Mulberry32)
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Executes 200 clean controls + 800 randomized synthetic attacks in batches through offlineVerifier.ts and reports measured confusion-matrix metrics.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleRun1000Engine}
+            disabled={engineRunning}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0A2540] px-4 py-2 text-xs font-semibold text-white hover:bg-[#133b66] transition disabled:opacity-60"
+          >
+            <Play className="h-3.5 w-3.5" />
+            {engineRunning
+              ? `Running ${engineProgress.done}/${engineProgress.total}...`
+              : "Run 1,000-Case Audit"}
+          </button>
+        </div>
+
+        {engineError && (
+          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {engineError}
+          </div>
+        )}
+
+        {engineSummary && (
+          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="grid gap-2.5 sm:grid-cols-4 text-xs">
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="text-[11px] font-semibold text-slate-500">Total Cases</div>
+                <div className="mt-1 text-base font-bold text-[#0A2540]">
+                  {engineSummary.totalCases} ({engineSummary.durationMs} ms)
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                <div className="text-[11px] font-semibold text-emerald-700">Detection Rate</div>
+                <div className="mt-1 text-base font-bold text-emerald-900">
+                  {engineSummary.detectionRate}% (TP={engineSummary.truePositives}, FN={engineSummary.falseNegatives})
+                </div>
+              </div>
+              <div className="rounded-lg border border-teal-200 bg-teal-50 p-3">
+                <div className="text-[11px] font-semibold text-teal-700">Specificity</div>
+                <div className="mt-1 text-base font-bold text-teal-900">
+                  {engineSummary.specificity}% (TN={engineSummary.trueNegatives}, FP={engineSummary.falsePositives})
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="text-[11px] font-semibold text-slate-500">PRNG Seed</div>
+                <div className="mt-1 font-mono text-base font-bold text-[#0A2540]">
+                  {engineSummary.seed}
+                </div>
+              </div>
             </div>
           </div>
         )}

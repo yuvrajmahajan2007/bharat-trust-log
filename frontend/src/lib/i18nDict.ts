@@ -101,6 +101,16 @@ export interface Translations {
   qrUrlLabel: string;
   qrUrlPlaceholder: string;
   qrParseBtn: string;
+  qrScanCameraBtn: string;
+  qrStopCameraBtn: string;
+  qrUploadImageBtn: string;
+  qrLocalDecodeNote: string;
+  qrCameraUnavailableErr: string;
+  qrCameraPromptMsg: string;
+  qrCameraDeniedErr: string;
+  qrCameraNotFoundErr: string;
+  qrNoCodeInImageErr: string;
+  qrDecodedCameraMsg: string;
   offlineUploadBtn: string;
   offlineVerifyBtn: string;
   pinKeysBtn: string;
@@ -433,6 +443,16 @@ export const DICT: Record<Lang, Translations> = {
     qrUrlLabel: "QR Verification URL Helper",
     qrUrlPlaceholder: "Paste QR verification URL (e.g. http://localhost:3000/verify?record=BTL-2026-000001&hash=...)",
     qrParseBtn: "Load & Verify QR URL",
+    qrScanCameraBtn: "Scan QR with Camera",
+    qrStopCameraBtn: "Stop Camera",
+    qrUploadImageBtn: "Upload QR Image (PNG/JPG)",
+    qrLocalDecodeNote: "Decodes locally in browser; holder tokens stay in memory only.",
+    qrCameraUnavailableErr: "Camera scanning is unavailable in this browser. Upload a QR image (PNG/JPG) or enter the Record ID manually below.",
+    qrCameraPromptMsg: "Point your camera at a Bharat Trust Log QR code...",
+    qrCameraDeniedErr: "Camera permission was denied. You can upload a QR image (PNG/JPG) or enter the Record ID manually below.",
+    qrCameraNotFoundErr: "No accessible camera found on this device. Upload a QR image (PNG/JPG) or enter the Record ID manually below.",
+    qrNoCodeInImageErr: "No readable QR code was detected in the uploaded image.",
+    qrDecodedCameraMsg: "QR code decoded from camera.",
     offlineUploadBtn: "Upload .btl-proof.json",
     offlineVerifyBtn: "Verify Offline in Browser",
     pinKeysBtn: "Pin Live Node Keys",
@@ -777,6 +797,16 @@ export const DICT: Record<Lang, Translations> = {
     qrUrlLabel: "QR सत्यापन URL सहायता",
     qrUrlPlaceholder: "QR सत्यापन URL पेस्ट करें (जैसे http://localhost:3000/verify?record=BTL-2026-000001&hash=...)",
     qrParseBtn: "QR URL लोड और सत्यापित करें",
+    qrScanCameraBtn: "कैमरे से QR स्कैन करें",
+    qrStopCameraBtn: "कैमरा बंद करें",
+    qrUploadImageBtn: "QR छवि अपलोड करें (PNG/JPG)",
+    qrLocalDecodeNote: "ब्राउज़र में स्थानीय रूप से डिकोड होता है; होल्डर टोकन केवल मेमोरी में रहते हैं।",
+    qrCameraUnavailableErr: "इस ब्राउज़र में कैमरा स्कैनिंग उपलब्ध नहीं है। नीचे QR छवि (PNG/JPG) अपलोड करें या रिकॉर्ड ID मैन्युअल रूप से दर्ज करें।",
+    qrCameraPromptMsg: "अपने कैमरे को Bharat Trust Log QR कोड पर केंद्रित करें...",
+    qrCameraDeniedErr: "कैमरा अनुमति अस्वीकृत की गई। आप नीचे QR छवि (PNG/JPG) अपलोड कर सकते हैं या रिकॉर्ड ID मैन्युअल रूप से दर्ज कर सकते हैं।",
+    qrCameraNotFoundErr: "इस डिवाइस पर कोई सुलभ कैमरा नहीं मिला। नीचे QR छवि (PNG/JPG) अपलोड करें या रिकॉर्ड ID मैन्युअल रूप से दर्ज करें।",
+    qrNoCodeInImageErr: "अपलोड की गई छवि में कोई पठनीय QR कोड नहीं मिला।",
+    qrDecodedCameraMsg: "कैमरे से QR कोड डिकोड हो गया।",
     offlineUploadBtn: ".btl-proof.json अपलोड करें",
     offlineVerifyBtn: "ब्राउज़र में ऑफ़लाइन सत्यापित करें",
     pinKeysBtn: "लाइव नोड कुंजियाँ पिन करें",

@@ -9,7 +9,11 @@ export type AttackScenarioId =
   | "sibling_tamper"
   | "checkpoint_mismatch"
   | "metadata_tamper"
-  | "invalid_proof";
+  | "invalid_proof"
+  | "authority_sig_forgery"
+  | "witness_sig_forgery"
+  | "truncated_proof"
+  | "cross_field_spoof";
 
 export interface AttackLabReport {
   id: AttackScenarioId;
@@ -27,7 +31,7 @@ export interface AttackLabReport {
   merkleTraceValid: boolean;
 }
 
-async function generateEd25519KeyPair(verifier: VerifierModule) {
+export async function generateEd25519KeyPair(verifier: VerifierModule) {
   const { bytesToHex } = verifier;
   const kp = (await globalThis.crypto.subtle.generateKey(
     { name: "Ed25519" },
@@ -38,7 +42,11 @@ async function generateEd25519KeyPair(verifier: VerifierModule) {
   return { privateKey: kp.privateKey, publicKeyHex: bytesToHex(rawPub) };
 }
 
-async function signDigestHex(verifier: VerifierModule, privateKey: CryptoKey, digestHex: string): Promise<string> {
+export async function signDigestHex(
+  verifier: VerifierModule,
+  privateKey: CryptoKey,
+  digestHex: string
+): Promise<string> {
   const { bytesToHex } = verifier;
   const bytes = new Uint8Array(digestHex.length / 2);
   for (let i = 0; i < digestHex.length; i += 2) {
@@ -48,7 +56,7 @@ async function signDigestHex(verifier: VerifierModule, privateKey: CryptoKey, di
   return bytesToHex(sig);
 }
 
-async function hashLeafHex(verifier: VerifierModule, docHashHex: string): Promise<string> {
+export async function hashLeafHex(verifier: VerifierModule, docHashHex: string): Promise<string> {
   const { bytesToHex } = verifier;
   const docBytes = new Uint8Array(docHashHex.length / 2);
   for (let i = 0; i < docHashHex.length; i += 2) {
@@ -61,7 +69,11 @@ async function hashLeafHex(verifier: VerifierModule, docHashHex: string): Promis
   return bytesToHex(new Uint8Array(digest));
 }
 
-async function hashNodeHex(verifier: VerifierModule, leftHex: string, rightHex: string): Promise<string> {
+export async function hashNodeHex(
+  verifier: VerifierModule,
+  leftHex: string,
+  rightHex: string
+): Promise<string> {
   const { bytesToHex } = verifier;
   const left = new Uint8Array(leftHex.length / 2);
   const right = new Uint8Array(rightHex.length / 2);
@@ -77,26 +89,71 @@ async function hashNodeHex(verifier: VerifierModule, leftHex: string, rightHex: 
   return bytesToHex(new Uint8Array(digest));
 }
 
-function flipHexPrefix(hex: string, prefixLen = 4): string {
+function largestPowerOfTwoLessThan(n: number): number {
+  let k = 1;
+  while (k * 2 < n) k *= 2;
+  return k;
+}
+
+async function mthHex(verifier: VerifierModule, docHashes: string[]): Promise<string> {
+  if (docHashes.length === 1) {
+    return hashLeafHex(verifier, docHashes[0]);
+  }
+  const k = largestPowerOfTwoLessThan(docHashes.length);
+  const left = await mthHex(verifier, docHashes.slice(0, k));
+  const right = await mthHex(verifier, docHashes.slice(k));
+  return hashNodeHex(verifier, left, right);
+}
+
+async function inclusionPathHex(
+  verifier: VerifierModule,
+  targetIndex: number,
+  docHashes: string[]
+): Promise<Array<{ hash: string; position: "left" | "right" }>> {
+  const n = docHashes.length;
+  if (n <= 1) return [];
+  const k = largestPowerOfTwoLessThan(n);
+  if (targetIndex < k) {
+    const sub = await inclusionPathHex(verifier, targetIndex, docHashes.slice(0, k));
+    const rightHash = await mthHex(verifier, docHashes.slice(k));
+    return [...sub, { hash: rightHash, position: "right" }];
+  }
+  const sub = await inclusionPathHex(verifier, targetIndex - k, docHashes.slice(k));
+  const leftHash = await mthHex(verifier, docHashes.slice(0, k));
+  return [...sub, { hash: leftHash, position: "left" }];
+}
+
+export function flipHexPrefix(hex: string, prefixLen = 4): string {
   const head = hex.slice(0, prefixLen);
   const replacement = head === "0".repeat(prefixLen) ? "f".repeat(prefixLen) : "0".repeat(prefixLen);
   return `${replacement}${hex.slice(prefixLen)}`;
 }
 
-export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
+export interface KeyPairSet {
+  auth: { privateKey: CryptoKey; publicKeyHex: string };
+  wit: { privateKey: CryptoKey; publicKeyHex: string };
+}
+
+export async function buildSyntheticBundleForTree(
+  verifier: VerifierModule,
+  treeSize: number,
+  targetIndex: number,
+  keySet?: KeyPairSet,
+  recordSuffix = "LAB001"
+) {
   const { canonicalJsonStringify, sha256Hex } = verifier;
-  const authKeys = await generateEd25519KeyPair(verifier);
-  const witKeys = await generateEd25519KeyPair(verifier);
+  const authKeys = keySet?.auth ?? (await generateEd25519KeyPair(verifier));
+  const witKeys = keySet?.wit ?? (await generateEd25519KeyPair(verifier));
 
   const canonical_payload = {
-    record_number: "BTL-2026-LAB001",
-    log_index: 0,
-    title: "Synthetic Lab Certificate",
+    record_number: `BTL-2026-${recordSuffix}`,
+    log_index: targetIndex,
+    title: `Synthetic Lab Certificate ${recordSuffix}`,
     department: "State Revenue & Land Records",
     category: "Certificate",
     issued_by: "Lab Synthetic Officer",
     recipient_name: "Synthetic Citizen",
-    summary: "In-memory 3-leaf RFC 9162 synthetic proof bundle.",
+    summary: `In-memory ${treeSize}-leaf RFC 9162 synthetic proof bundle.`,
     metadata: {},
     previous_hash: "0".repeat(64),
     record_action: "ISSUED",
@@ -105,26 +162,26 @@ export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
     commitment_salt: "a".repeat(64),
   };
 
-  const d0 = await sha256Hex(canonicalJsonStringify(canonical_payload));
-  const d1 = await sha256Hex("synthetic-leaf-1");
-  const d2 = await sha256Hex("synthetic-leaf-2");
+  const docHashes: string[] = [];
+  for (let i = 0; i < treeSize; i++) {
+    if (i === targetIndex) {
+      docHashes.push(await sha256Hex(canonicalJsonStringify(canonical_payload)));
+    } else {
+      docHashes.push(await sha256Hex(`synthetic-leaf-${recordSuffix}-${i}`));
+    }
+  }
 
-  const l0 = await hashLeafHex(verifier, d0);
-  const l1 = await hashLeafHex(verifier, d1);
-  const l2 = await hashLeafHex(verifier, d2);
+  const targetDocHash = docHashes[targetIndex];
+  const merkle_root = await mthHex(verifier, docHashes);
+  const merkle_proof = await inclusionPathHex(verifier, targetIndex, docHashes);
 
-  // Non-power-of-two 3-leaf RFC 9162 tree: k = 2 -> root = H(0x01 || H(0x01 || l0 || l1) || l2)
-  const n01 = await hashNodeHex(verifier, l0, l1);
-  const merkle_root = await hashNodeHex(verifier, n01, l2);
-
-  const signature_hex = await signDigestHex(verifier, authKeys.privateKey, d0);
+  const signature_hex = await signDigestHex(verifier, authKeys.privateKey, targetDocHash);
   const log_id = "bharat-trust-log-lab-v1";
   const checkpoint_seq = 1;
-  const tree_size = 3;
   const timestamp = "2026-12-30T18:00:00.000000+00:00";
 
   const checkpoint_hash = await sha256Hex(
-    canonicalJsonStringify({ log_id, checkpoint_seq, tree_size, merkle_root, timestamp })
+    canonicalJsonStringify({ log_id, checkpoint_seq, tree_size: treeSize, merkle_root, timestamp })
   );
   const cp_sig = await signDigestHex(verifier, authKeys.privateKey, checkpoint_hash);
 
@@ -133,7 +190,7 @@ export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
     canonicalJsonStringify({
       log_id,
       checkpoint_seq,
-      tree_size,
+      tree_size: treeSize,
       merkle_root,
       checkpoint_hash,
       accepted_at,
@@ -145,22 +202,19 @@ export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
   const bundle = {
     log_id,
     record_id: "00000000-0000-4000-8000-000000000001",
-    record_number: "BTL-2026-LAB001",
-    log_index: 0,
+    record_number: canonical_payload.record_number,
+    log_index: targetIndex,
     version: 1,
-    tree_size,
+    tree_size: treeSize,
     canonical_payload,
-    document_hash: d0,
+    document_hash: targetDocHash,
     signature_hex,
     public_key_hex: authKeys.publicKeyHex,
-    merkle_proof: [
-      { hash: l1, position: "right" },
-      { hash: l2, position: "right" },
-    ],
+    merkle_proof,
     checkpoint: {
       log_id,
       checkpoint_seq,
-      tree_size,
+      tree_size: treeSize,
       merkle_root,
       timestamp,
       checkpoint_hash,
@@ -170,7 +224,7 @@ export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
     witness_receipt: {
       log_id,
       checkpoint_seq,
-      tree_size,
+      tree_size: treeSize,
       merkle_root,
       checkpoint_hash,
       accepted_at,
@@ -186,6 +240,10 @@ export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
   };
 
   return { bundle, trustAnchors };
+}
+
+export async function buildSyntheticThreeLeafBundle(verifier: VerifierModule) {
+  return buildSyntheticBundleForTree(verifier, 3, 0);
 }
 
 export async function runAttackLabScenario(
@@ -231,7 +289,7 @@ export async function runAttackLabScenario(
     originalValue = bundle.record_number;
     tamperedValue = "BTL-9999-FAKE";
     tampered.record_number = tamperedValue;
-  } else {
+  } else if (scenario === "invalid_proof") {
     title = "4. Invalid / Malformed Merkle Inclusion Proof";
     description =
       "Flips merkle_proof[0].position from 'right' to 'left', violating RFC 9162 bit-path (fn/sn) ordering for leaf_index=0, tree_size=3.";
@@ -239,7 +297,44 @@ export async function runAttackLabScenario(
     mutatedFieldLabel = "merkle_proof[0].position";
     originalValue = bundle.merkle_proof[0].position;
     tamperedValue = "left";
-    tampered.merkle_proof[0].position = tamperedValue;
+    tampered.merkle_proof[0].position = "left";
+  } else if (scenario === "authority_sig_forgery") {
+    title = "5. Authority Ed25519 Signature Forgery";
+    description =
+      "Forges bytes in signature_hex (or substitutes an untrusted Authority signature) without modifying the document payload or hash.";
+    expectedOutcome = "INVALID (record_sig check must FAIL)";
+    mutatedFieldLabel = "bundle.signature_hex";
+    originalValue = bundle.signature_hex;
+    tamperedValue = flipHexPrefix(originalValue, 4);
+    tampered.signature_hex = tamperedValue;
+  } else if (scenario === "witness_sig_forgery") {
+    title = "6. Witness Receipt Signature Forgery";
+    description =
+      "Alters witness_receipt.witness_signature_hex while leaving the Authority record, Merkle proof, and checkpoint intact.";
+    expectedOutcome = "INVALID (witness_sig check must FAIL)";
+    mutatedFieldLabel = "witness_receipt.witness_signature_hex";
+    originalValue = bundle.witness_receipt.witness_signature_hex;
+    tamperedValue = flipHexPrefix(originalValue, 4);
+    tampered.witness_receipt.witness_signature_hex = tamperedValue;
+  } else if (scenario === "truncated_proof") {
+    title = "7. Truncated Merkle Inclusion Proof";
+    description =
+      "Drops the final sibling step from the 3-leaf inclusion proof so verification fails to reach the tree root (sn != 0).";
+    expectedOutcome = "INVALID (merkle check must FAIL as incomplete proof)";
+    mutatedFieldLabel = "merkle_proof.length";
+    originalValue = `${bundle.merkle_proof.length} step(s)`;
+    tampered.merkle_proof = tampered.merkle_proof.slice(0, 1);
+    tamperedValue = `${tampered.merkle_proof.length} step(s)`;
+  } else {
+    title = "8. Cross-Field tree_size / checkpoint_seq Spoofing";
+    description =
+      "Alters top-level bundle.tree_size and witness_receipt.checkpoint_seq while keeping canonical_payload and checkpoint intact.";
+    expectedOutcome = "INVALID (bundle_consistency check must FAIL on tree_size and checkpoint_seq mismatches)";
+    mutatedFieldLabel = "bundle.tree_size & witness_receipt.checkpoint_seq";
+    originalValue = `tree_size=${bundle.tree_size}, checkpoint_seq=${bundle.witness_receipt.checkpoint_seq}`;
+    tampered.tree_size = bundle.tree_size + 1;
+    tampered.witness_receipt.checkpoint_seq = bundle.witness_receipt.checkpoint_seq + 1;
+    tamperedValue = `tree_size=${tampered.tree_size}, checkpoint_seq=${tampered.witness_receipt.checkpoint_seq}`;
   }
 
   const attackedResult = await verifyProofBundleOffline(JSON.stringify(tampered), trustAnchors);
@@ -254,7 +349,11 @@ export async function runAttackLabScenario(
   const failingChecks = attackedResult.checks.filter((c) => c.state === "FAIL");
   const failingCheckIds = failingChecks.map((c) => c.id);
   const failureReasons = failingChecks.map((c) => `${c.label}: ${c.detail}`);
-  if (scenario === "invalid_proof" && !merkleTrace.valid && !failureReasons.some((r) => r.includes(merkleTrace.reason))) {
+  if (
+    (scenario === "invalid_proof" || scenario === "truncated_proof") &&
+    !merkleTrace.valid &&
+    !failureReasons.some((r) => r.includes(merkleTrace.reason))
+  ) {
     failureReasons.push(`RFC 9162 Trace: ${merkleTrace.reason}`);
   }
 
