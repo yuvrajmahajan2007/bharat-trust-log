@@ -23,7 +23,7 @@ from app.services.crypto import (
     sha256_hex,
     verify_digest_signature,
 )
-from app.services.integrity import evaluate_backdating_discrepancy
+from app.services.integrity import evaluate_backdating_discrepancy, find_chain_revocation
 from app.services.merkle import (
     compute_merkle_root,
     get_inclusion_proof,
@@ -136,15 +136,8 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         .all()
     )
     latest_child = children[0] if children else None
-    revocation_child = next(
-        (c for c in children if c.record_action == "REVOKED" or c.status == "REVOKED"),
-        None,
-    )
-    is_revoked = (
-        record.record_action == "REVOKED"
-        or record.status == "REVOKED"
-        or revocation_child is not None
-    )
+    revocation_in_chain = find_chain_revocation(db, record.record_number)
+    is_revoked = revocation_in_chain is not None
 
     # Cross-check against the latest checkpoint accepted by the Independent Witness
     settings = get_settings()
@@ -234,7 +227,7 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         verified = True
 
     if verification_status == "VALID" and is_revoked:
-        rev_ref = revocation_child.record_number if revocation_child else (latest_child.record_number if latest_child else None)
+        rev_ref = revocation_in_chain.record_number if revocation_in_chain else (latest_child.record_number if latest_child else None)
         reason = (
             "REVOKED: This record has been revoked"
             + (f" ({rev_ref})." if rev_ref else ".")

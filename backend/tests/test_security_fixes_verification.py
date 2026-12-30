@@ -407,6 +407,69 @@ def test_revoked_record_and_revocation_entry_report_revoked_and_unable_to_verify
         assert "REVOKED" in v_orig2["reason"]
         assert rev2["record_number"] in v_orig2["reason"]
 
+        # Full chain revocation: v1 (ISSUED) -> v2 (AMENDED, parent v1) -> v3 (REVOKED, parent v2)
+        c_v1 = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Chain Root v1",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Chain v1 issued",
+            },
+            headers=headers,
+        ).json()
+        c_v2 = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Chain Amended v2",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Chain v2 amended",
+                "record_action": "AMENDED",
+                "parent_record_number": c_v1["record_number"],
+            },
+            headers=headers,
+        ).json()
+        c_v3 = client.post(
+            "/api/v1/records",
+            json={
+                "title": "Chain Revoked v3",
+                "department": "State Revenue & Land Records",
+                "category": "Licence",
+                "issued_by": "Collector",
+                "summary": "Chain v3 revoked",
+                "record_action": "REVOKED",
+                "parent_record_number": c_v2["record_number"],
+            },
+            headers=headers,
+        ).json()
+
+        # Every record in the chain (v1, v2, v3) must report is_revoked=True
+        for rn in (c_v1["record_number"], c_v2["record_number"], c_v3["record_number"]):
+            vr = client.post("/api/v1/verify", json={"record_number": rn}).json()
+            assert vr["is_revoked"] is True
+            assert "REVOKED" in vr["reason"]
+
+        # AMENDED or REVOKED on any record in the revoked chain (v1, v2, v3) must return 409
+        for target_parent in (c_v1["record_number"], c_v2["record_number"], c_v3["record_number"]):
+            for action in ("AMENDED", "REVOKED"):
+                resp_409 = client.post(
+                    "/api/v1/records",
+                    json={
+                        "title": f"Blocked {action} on {target_parent}",
+                        "department": "State Revenue & Land Records",
+                        "category": "Licence",
+                        "issued_by": "Collector",
+                        "summary": "Must be rejected with 409",
+                        "record_action": action,
+                        "parent_record_number": target_parent,
+                    },
+                    headers=headers,
+                )
+                assert resp_409.status_code == 409
+
         # Simulate Witness unreachable => UNABLE_TO_VERIFY (never verified=True)
         import app.api.routes.verify as verify_mod
         monkeypatch.setattr(verify_mod, "_fetch_witness_status", lambda *_args, **_kwargs: None)

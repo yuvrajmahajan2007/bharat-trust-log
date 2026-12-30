@@ -38,6 +38,7 @@ from app.services.crypto import (
     sha256_hex,
     sign_digest_hex,
 )
+from app.services.integrity import find_chain_revocation
 from app.services.merkle import compute_merkle_root, get_inclusion_proof
 from app.services.qr_service import (
     build_verification_url,
@@ -177,26 +178,14 @@ def _anchor_record_internal(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cross-tenant amendment or revocation is forbidden.",
             )
-        if parent.record_action == "REVOKED" or parent.status == "REVOKED":
+        chain_rev = find_chain_revocation(db, parent.record_number)
+        if chain_rev is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Record {payload.parent_record_number} is already revoked and cannot be amended or revoked again.",
-            )
-        existing_revocation = (
-            db.query(GovernmentRecord)
-            .filter(
-                (GovernmentRecord.parent_record_number == payload.parent_record_number)
-                & (
-                    (GovernmentRecord.record_action == "REVOKED")
-                    | (GovernmentRecord.status == "REVOKED")
-                )
-            )
-            .first()
-        )
-        if existing_revocation:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Record {payload.parent_record_number} has already been revoked by {existing_revocation.record_number}.",
+                detail=(
+                    f"Version chain for {payload.parent_record_number} is already revoked "
+                    f"by {chain_rev.record_number} and cannot be amended or revoked again."
+                ),
             )
         latest_child = (
             db.query(GovernmentRecord)

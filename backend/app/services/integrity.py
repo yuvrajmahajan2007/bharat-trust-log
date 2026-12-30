@@ -20,6 +20,52 @@ from app.services.merkle import compute_merkle_root
 GENESIS_PREVIOUS_HASH = "0" * 64
 
 
+def find_chain_revocation(db: Session, record_number: str) -> Optional[GovernmentRecord]:
+    """
+    Walk up to the root of a record's version chain and inspect the entire
+    chain (root + all descendants). Return the first REVOKED record if any
+    member of the chain is revoked, otherwise None.
+    """
+    current = (
+        db.query(GovernmentRecord)
+        .filter(GovernmentRecord.record_number == record_number)
+        .first()
+    )
+    if not current:
+        return None
+
+    visited_up = {current.record_number}
+    root = current
+    while root.parent_record_number and root.parent_record_number not in visited_up:
+        parent = (
+            db.query(GovernmentRecord)
+            .filter(GovernmentRecord.record_number == root.parent_record_number)
+            .first()
+        )
+        if not parent:
+            break
+        visited_up.add(parent.record_number)
+        root = parent
+
+    queue = [root]
+    visited_down = {root.record_number}
+    while queue:
+        node = queue.pop(0)
+        if node.record_action == "REVOKED" or node.status == "REVOKED":
+            return node
+        children = (
+            db.query(GovernmentRecord)
+            .filter(GovernmentRecord.parent_record_number == node.record_number)
+            .order_by(asc(GovernmentRecord.log_index))
+            .all()
+        )
+        for child in children:
+            if child.record_number not in visited_down:
+                visited_down.add(child.record_number)
+                queue.append(child)
+    return None
+
+
 def _parse_iso_utc(ts_str: str) -> Optional[datetime]:
     try:
         dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
