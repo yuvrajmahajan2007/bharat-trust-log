@@ -219,6 +219,109 @@ export async function verifyProofBundleOffline(
   const cp = (bundle.checkpoint ?? null) as Record<string, unknown> | null;
   const wit = (bundle.witness_receipt ?? null) as Record<string, unknown> | null;
 
+  // 0. Bundle Metadata Consistency (cross-validate duplicated identity & tree fields)
+  const consistencyErrors: string[] = [];
+  if (payload && typeof payload === "object") {
+    if (
+      typeof bundle.record_number !== "string" ||
+      typeof payload.record_number !== "string" ||
+      bundle.record_number !== payload.record_number
+    ) {
+      consistencyErrors.push(
+        `record_number mismatch (bundle=${JSON.stringify(bundle.record_number)}, canonical_payload=${JSON.stringify(payload.record_number)})`
+      );
+    }
+    if (
+      typeof bundle.log_index !== "number" ||
+      !Number.isInteger(bundle.log_index) ||
+      typeof payload.log_index !== "number" ||
+      !Number.isInteger(payload.log_index) ||
+      bundle.log_index !== payload.log_index
+    ) {
+      consistencyErrors.push(
+        `log_index mismatch (bundle=${JSON.stringify(bundle.log_index)}, canonical_payload=${JSON.stringify(payload.log_index)})`
+      );
+    }
+    if (
+      typeof bundle.version !== "number" ||
+      !Number.isInteger(bundle.version) ||
+      typeof payload.version !== "number" ||
+      !Number.isInteger(payload.version) ||
+      bundle.version !== payload.version
+    ) {
+      consistencyErrors.push(
+        `version mismatch (bundle=${JSON.stringify(bundle.version)}, canonical_payload=${JSON.stringify(payload.version)})`
+      );
+    }
+  } else {
+    consistencyErrors.push("missing canonical_payload for metadata cross-validation");
+  }
+
+  if (cp && typeof cp === "object") {
+    if (
+      typeof bundle.tree_size !== "number" ||
+      !Number.isInteger(bundle.tree_size) ||
+      typeof cp.tree_size !== "number" ||
+      !Number.isInteger(cp.tree_size) ||
+      bundle.tree_size !== cp.tree_size
+    ) {
+      consistencyErrors.push(
+        `tree_size mismatch (bundle=${JSON.stringify(bundle.tree_size)}, checkpoint=${JSON.stringify(cp.tree_size)})`
+      );
+    }
+    if (
+      typeof bundle.log_id !== "string" ||
+      typeof cp.log_id !== "string" ||
+      bundle.log_id !== cp.log_id
+    ) {
+      consistencyErrors.push(
+        `log_id mismatch (bundle=${JSON.stringify(bundle.log_id)}, checkpoint=${JSON.stringify(cp.log_id)})`
+      );
+    }
+  }
+
+  if (wit && typeof wit === "object" && cp && typeof cp === "object") {
+    if (
+      typeof wit.tree_size !== "number" ||
+      !Number.isInteger(wit.tree_size) ||
+      wit.tree_size !== cp.tree_size
+    ) {
+      consistencyErrors.push(
+        `tree_size mismatch (witness_receipt=${JSON.stringify(wit.tree_size)}, checkpoint=${JSON.stringify(cp.tree_size)})`
+      );
+    }
+    if (
+      typeof wit.log_id !== "string" ||
+      typeof cp.log_id !== "string" ||
+      wit.log_id !== cp.log_id
+    ) {
+      consistencyErrors.push(
+        `log_id mismatch (witness_receipt=${JSON.stringify(wit.log_id)}, checkpoint=${JSON.stringify(cp.log_id)})`
+      );
+    }
+    if (
+      typeof wit.checkpoint_seq !== "number" ||
+      !Number.isInteger(wit.checkpoint_seq) ||
+      typeof cp.checkpoint_seq !== "number" ||
+      !Number.isInteger(cp.checkpoint_seq) ||
+      wit.checkpoint_seq !== cp.checkpoint_seq
+    ) {
+      consistencyErrors.push(
+        `checkpoint_seq mismatch (witness_receipt=${JSON.stringify(wit.checkpoint_seq)}, checkpoint=${JSON.stringify(cp.checkpoint_seq)})`
+      );
+    }
+  }
+
+  checks.push({
+    id: "bundle_consistency",
+    label: "Bundle Metadata Consistency",
+    state: consistencyErrors.length === 0 ? "PASS" : "FAIL",
+    detail:
+      consistencyErrors.length === 0
+        ? "Top-level bundle metadata matches canonical_payload, checkpoint, and witness_receipt."
+        : `Inconsistent bundle metadata: ${consistencyErrors.join("; ")}.`,
+  });
+
   // 1. Canonical SHA-256
   if (!payload || !docHash) {
     checks.push({

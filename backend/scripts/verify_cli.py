@@ -181,6 +181,98 @@ def verify_proof_bundle(
             "No witness_receipt present in bundle.",
         ))
 
+    # 5. Bundle Metadata Consistency (cross-validate duplicated identity & tree fields)
+    consistency_errors: List[str] = []
+    if isinstance(cpayload, dict):
+        if (
+            not isinstance(bundle.get("record_number"), str)
+            or not isinstance(cpayload.get("record_number"), str)
+            or bundle.get("record_number") != cpayload.get("record_number")
+        ):
+            consistency_errors.append(
+                f"record_number mismatch (bundle={bundle.get('record_number')!r}, canonical_payload={cpayload.get('record_number')!r})"
+            )
+        if (
+            isinstance(bundle.get("log_index"), bool)
+            or not isinstance(bundle.get("log_index"), int)
+            or isinstance(cpayload.get("log_index"), bool)
+            or not isinstance(cpayload.get("log_index"), int)
+            or bundle.get("log_index") != cpayload.get("log_index")
+        ):
+            consistency_errors.append(
+                f"log_index mismatch (bundle={bundle.get('log_index')!r}, canonical_payload={cpayload.get('log_index')!r})"
+            )
+        if (
+            isinstance(bundle.get("version"), bool)
+            or not isinstance(bundle.get("version"), int)
+            or isinstance(cpayload.get("version"), bool)
+            or not isinstance(cpayload.get("version"), int)
+            or bundle.get("version") != cpayload.get("version")
+        ):
+            consistency_errors.append(
+                f"version mismatch (bundle={bundle.get('version')!r}, canonical_payload={cpayload.get('version')!r})"
+            )
+    else:
+        consistency_errors.append("missing canonical_payload dict for metadata cross-validation")
+
+    if isinstance(checkpoint, dict):
+        if (
+            isinstance(bundle.get("tree_size"), bool)
+            or not isinstance(bundle.get("tree_size"), int)
+            or isinstance(checkpoint.get("tree_size"), bool)
+            or not isinstance(checkpoint.get("tree_size"), int)
+            or bundle.get("tree_size") != checkpoint.get("tree_size")
+        ):
+            consistency_errors.append(
+                f"tree_size mismatch (bundle={bundle.get('tree_size')!r}, checkpoint={checkpoint.get('tree_size')!r})"
+            )
+        if (
+            not isinstance(bundle.get("log_id"), str)
+            or not isinstance(checkpoint.get("log_id"), str)
+            or bundle.get("log_id") != checkpoint.get("log_id")
+        ):
+            consistency_errors.append(
+                f"log_id mismatch (bundle={bundle.get('log_id')!r}, checkpoint={checkpoint.get('log_id')!r})"
+            )
+
+    if isinstance(witness_receipt, dict) and isinstance(checkpoint, dict):
+        if (
+            isinstance(witness_receipt.get("tree_size"), bool)
+            or not isinstance(witness_receipt.get("tree_size"), int)
+            or witness_receipt.get("tree_size") != checkpoint.get("tree_size")
+        ):
+            consistency_errors.append(
+                f"tree_size mismatch (witness_receipt={witness_receipt.get('tree_size')!r}, checkpoint={checkpoint.get('tree_size')!r})"
+            )
+        if (
+            not isinstance(witness_receipt.get("log_id"), str)
+            or not isinstance(checkpoint.get("log_id"), str)
+            or witness_receipt.get("log_id") != checkpoint.get("log_id")
+        ):
+            consistency_errors.append(
+                f"log_id mismatch (witness_receipt={witness_receipt.get('log_id')!r}, checkpoint={checkpoint.get('log_id')!r})"
+            )
+        if (
+            isinstance(witness_receipt.get("checkpoint_seq"), bool)
+            or not isinstance(witness_receipt.get("checkpoint_seq"), int)
+            or isinstance(checkpoint.get("checkpoint_seq"), bool)
+            or not isinstance(checkpoint.get("checkpoint_seq"), int)
+            or witness_receipt.get("checkpoint_seq") != checkpoint.get("checkpoint_seq")
+        ):
+            consistency_errors.append(
+                f"checkpoint_seq mismatch (witness_receipt={witness_receipt.get('checkpoint_seq')!r}, checkpoint={checkpoint.get('checkpoint_seq')!r})"
+            )
+
+    results.append((
+        "5. Bundle Metadata Consistency",
+        "PASS" if not consistency_errors else "FAIL",
+        (
+            "Top-level bundle metadata matches canonical_payload, checkpoint, and witness_receipt."
+            if not consistency_errors
+            else "Inconsistent bundle metadata: " + "; ".join(consistency_errors)
+        ),
+    ))
+
     all_passed = all(status in {"PASS", "SKIP"} for _, status, _ in results)
     return all_passed, results, warnings
 
