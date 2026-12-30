@@ -5,6 +5,7 @@ const {
   bytesToHex,
   canonicalJsonStringify,
   sha256Hex,
+  traceMerkleInclusion,
   verifyProofBundleOffline,
 } = (await import(new URL("./offlineVerifier.ts", import.meta.url).href)) as typeof import("./offlineVerifier");
 
@@ -211,4 +212,71 @@ test("modifying any duplicated top-level or witness metadata field returns INVAL
     assert.equal(cons?.state, "FAIL", `Expected bundle_consistency FAIL for ${tc.name}`);
     assert.ok(cons?.detail.includes(tc.expectedSubstr), `Expected '${tc.expectedSubstr}' in '${cons?.detail}'`);
   }
+});
+
+async function hashNodeHex(leftHex: string, rightHex: string): Promise<string> {
+  const left = new Uint8Array(leftHex.match(/.{2}/g)!.map((b) => parseInt(b, 16)));
+  const right = new Uint8Array(rightHex.match(/.{2}/g)!.map((b) => parseInt(b, 16)));
+  const buf = new Uint8Array(1 + 64);
+  buf[0] = 0x01;
+  buf.set(left, 1);
+  buf.set(right, 33);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", buf);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+test("traceMerkleInclusion verifies multi-leaf RFC 9162 proof, single-leaf tree, and rejects invalid proofs", async () => {
+  const d0 = await sha256Hex("doc-0");
+  const d1 = await sha256Hex("doc-1");
+  const d2 = await sha256Hex("doc-2");
+
+  const l0 = await computeSingleLeafRfc9162Root(d0);
+  const l1 = await computeSingleLeafRfc9162Root(d1);
+  const l2 = await computeSingleLeafRfc9162Root(d2);
+
+  // Single-leaf edge case (tree_size = 1)
+  const singleRes = await traceMerkleInclusion(d0, [], l0, 0, 1);
+  assert.equal(singleRes.valid, true);
+  assert.equal(singleRes.singleLeaf, true);
+  assert.equal(singleRes.computedRoot, l0);
+
+  // Non-power-of-two 3-leaf RFC 9162 tree: k = 2 -> root = H(0x01 || H(0x01 || l0 || l1) || l2)
+  const n01 = await hashNodeHex(l0, l1);
+  const root3 = await hashNodeHex(n01, l2);
+
+  // Proof for leaf index 0 in tree_size = 3: [ {hash: l1, position: "right"}, {hash: l2, position: "right"} ]
+  const proof0 = [
+    { hash: l1, position: "right" },
+    { hash: l2, position: "right" },
+  ];
+  const validTrace = await traceMerkleInclusion(d0, proof0, root3, 0, 3);
+  assert.equal(validTrace.valid, true);
+  assert.equal(validTrace.leafHash, l0);
+  assert.equal(validTrace.steps.length, 2);
+  assert.equal(validTrace.steps[0].parentHash, n01);
+  assert.equal(validTrace.steps[1].parentHash, root3);
+  assert.equal(validTrace.computedRoot, root3);
+
+  // Invalid sibling hash -> FAIL
+  const badSibling = await traceMerkleInclusion(
+    d0,
+    [{ hash: "ff".repeat(32), position: "right" }, { hash: l2, position: "right" }],
+    root3,
+    0,
+    3
+  );
+  assert.equal(badSibling.valid, false);
+  assert.notEqual(badSibling.computedRoot, root3);
+
+  // Missing / invalid checkpoint root -> FAIL
+  const missingRoot = await traceMerkleInclusion(d0, proof0, "", 0, 3);
+  assert.equal(missingRoot.valid, false);
+
+  // Invalid hex encoding -> FAIL
+  const badHex = await traceMerkleInclusion("not-hex", proof0, root3, 0, 3);
+  assert.equal(badHex.valid, false);
+
+  // Incomplete proof for tree_size = 3 -> FAIL
+  const incomplete = await traceMerkleInclusion(d0, [{ hash: l1, position: "right" }], root3, 0, 3);
+  assert.equal(incomplete.valid, false);
 });

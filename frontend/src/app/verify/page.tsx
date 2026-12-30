@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Download,
   FileCheck2,
-  GitCommitHorizontal,
   KeyRound,
   Loader2,
   QrCode,
@@ -25,6 +24,7 @@ import {
 } from "@/lib/offlineVerifier";
 import { parseQrVerificationInput } from "@/lib/qrHelper";
 import { HashPill } from "@/components/HashPill";
+import { MerkleTreeExplorer } from "@/components/MerkleTreeExplorer";
 import { StatusBadge } from "@/components/StatusBadge";
 import { VerifiedCertificate } from "@/components/VerifiedCertificate";
 import { useLanguage } from "@/lib/i18n";
@@ -772,27 +772,13 @@ function VerifyContent() {
                 <HashPill label="Ed25519 Public Key" value={result.record.public_key_hex} />
               </div>
 
-              {result.merkle_proof.length > 0 && (
-                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#0A2540]">
-                    <GitCommitHorizontal className="h-4 w-4 text-teal-600" />
-                    {t.merkleInclusionTitle} ({result.merkle_proof.length} {t.siblingStepsLabel})
-                  </div>
-                  <div className="mt-3 space-y-2">
-                    {result.merkle_proof.map((step, idx) => (
-                      <div
-                        key={idx}
-                        className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-700"
-                      >
-                        <span className="rounded bg-[#0A2540] px-2 py-0.5 text-[11px] font-semibold uppercase text-white">
-                          {step.position}
-                        </span>
-                        <span className="break-all">{step.hash}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <MerkleTreeExplorer
+                documentHash={result.record.document_hash}
+                merkleProof={result.merkle_proof}
+                expectedRoot={result.current_merkle_root}
+                leafIndex={result.record.log_index}
+                title={t.merkleInclusionTitle}
+              />
             </div>
           )}
         </div>

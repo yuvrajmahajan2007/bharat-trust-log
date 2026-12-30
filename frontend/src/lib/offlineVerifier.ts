@@ -114,38 +114,167 @@ export async function verifyEd25519Digest(
   }
 }
 
-export async function verifyMerkleInclusionOffline(
+export interface MerkleTraceStep {
+  stepNumber: number;
+  position: "left" | "right";
+  siblingHash: string;
+  inputLeft: string;
+  inputRight: string;
+  parentHash: string;
+}
+
+export interface MerkleTraceResult {
+  valid: boolean;
+  reason: string;
+  documentHash: string;
+  leafHash: string | null;
+  computedRoot: string | null;
+  expectedRoot: string;
+  singleLeaf: boolean;
+  steps: MerkleTraceStep[];
+}
+
+export async function traceMerkleInclusion(
   documentHashHex: string,
   proof: Array<{ hash: string; position: string }>,
   expectedRootHex: string,
   leafIndex?: number,
   treeSize?: number
-): Promise<boolean> {
-  const docBytes = hexToBytes(documentHashHex);
-  if (!docBytes || docBytes.length !== 32 || !Array.isArray(proof)) return false;
+): Promise<MerkleTraceResult> {
+  const cleanDoc = typeof documentHashHex === "string" ? documentHashHex.trim().toLowerCase() : "";
+  const cleanExpected = typeof expectedRootHex === "string" ? expectedRootHex.trim().toLowerCase() : "";
+
+  const docBytes = hexToBytes(cleanDoc);
+  if (!docBytes || docBytes.length !== 32) {
+    return {
+      valid: false,
+      reason: "Invalid or missing 32-byte document_hash hex.",
+      documentHash: cleanDoc,
+      leafHash: null,
+      computedRoot: null,
+      expectedRoot: cleanExpected,
+      singleLeaf: false,
+      steps: [],
+    };
+  }
+
+  const expectedBytes = hexToBytes(cleanExpected);
+  if (!expectedBytes || expectedBytes.length !== 32) {
+    return {
+      valid: false,
+      reason: "Missing or invalid 32-byte expected checkpoint Merkle root.",
+      documentHash: cleanDoc,
+      leafHash: null,
+      computedRoot: null,
+      expectedRoot: cleanExpected,
+      singleLeaf: false,
+      steps: [],
+    };
+  }
+
+  if (!Array.isArray(proof)) {
+    return {
+      valid: false,
+      reason: "Invalid merkle_proof array.",
+      documentHash: cleanDoc,
+      leafHash: null,
+      computedRoot: null,
+      expectedRoot: cleanExpected,
+      singleLeaf: false,
+      steps: [],
+    };
+  }
 
   const leafInput = new Uint8Array(1 + docBytes.length);
   leafInput[0] = 0x00;
   leafInput.set(docBytes, 1);
   let current = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(leafInput)));
+  const leafHash = bytesToHex(current);
+  const steps: MerkleTraceStep[] = [];
 
   if (typeof leafIndex === "number" && typeof treeSize === "number") {
     if (!Number.isInteger(leafIndex) || !Number.isInteger(treeSize) || leafIndex < 0 || treeSize <= 0 || leafIndex >= treeSize) {
-      return false;
+      return {
+        valid: false,
+        reason: `Invalid leaf_index (${String(leafIndex)}) or tree_size (${String(treeSize)}).`,
+        documentHash: cleanDoc,
+        leafHash,
+        computedRoot: null,
+        expectedRoot: cleanExpected,
+        singleLeaf: false,
+        steps: [],
+      };
     }
     if (treeSize === 1) {
-      return proof.length === 0 && bytesToHex(current) === expectedRootHex.trim().toLowerCase();
+      const ok = proof.length === 0 && leafHash === cleanExpected;
+      return {
+        valid: ok,
+        reason: ok
+          ? "Single-leaf RFC 9162 tree: leaf hash matches checkpoint Merkle root."
+          : proof.length !== 0
+            ? "Single-leaf tree must have an empty inclusion proof."
+            : "Single-leaf hash does not match expected Merkle root.",
+        documentHash: cleanDoc,
+        leafHash,
+        computedRoot: leafHash,
+        expectedRoot: cleanExpected,
+        singleLeaf: true,
+        steps: [],
+      };
     }
+
     let fn = leafIndex;
     let sn = treeSize - 1;
-    for (const step of proof) {
-      if (sn === 0 || !step) return false;
+    for (let i = 0; i < proof.length; i++) {
+      const step = proof[i];
+      if (sn === 0 || !step) {
+        return {
+          valid: false,
+          reason: "Malformed or over-long RFC 9162 inclusion proof.",
+          documentHash: cleanDoc,
+          leafHash,
+          computedRoot: null,
+          expectedRoot: cleanExpected,
+          singleLeaf: false,
+          steps,
+        };
+      }
       const sibling = hexToBytes(step.hash);
-      if (!sibling || sibling.length !== 32) return false;
+      if (!sibling || sibling.length !== 32) {
+        return {
+          valid: false,
+          reason: `Invalid 32-byte sibling hash at proof step #${i + 1}.`,
+          documentHash: cleanDoc,
+          leafHash,
+          computedRoot: null,
+          expectedRoot: cleanExpected,
+          singleLeaf: false,
+          steps,
+        };
+      }
+      const currentHexBefore = bytesToHex(current);
+      const siblingHex = bytesToHex(sibling);
       const nodeInput = new Uint8Array(1 + 64);
       nodeInput[0] = 0x01;
+      let pos: "left" | "right";
+      let inputLeft: string;
+      let inputRight: string;
       if ((fn & 1) !== 0 || fn === sn) {
-        if (step.position && step.position !== "left") return false;
+        if (step.position && step.position !== "left") {
+          return {
+            valid: false,
+            reason: `Proof ordering mismatch at step #${i + 1}: expected 'left' sibling, got '${step.position}'.`,
+            documentHash: cleanDoc,
+            leafHash,
+            computedRoot: null,
+            expectedRoot: cleanExpected,
+            singleLeaf: false,
+            steps,
+          };
+        }
+        pos = "left";
+        inputLeft = siblingHex;
+        inputRight = currentHexBefore;
         nodeInput.set(sibling, 1);
         nodeInput.set(current, 33);
         while (fn !== 0 && (fn & 1) === 0) {
@@ -153,23 +282,88 @@ export async function verifyMerkleInclusionOffline(
           sn >>= 1;
         }
       } else {
-        if (step.position && step.position !== "right") return false;
+        if (step.position && step.position !== "right") {
+          return {
+            valid: false,
+            reason: `Proof ordering mismatch at step #${i + 1}: expected 'right' sibling, got '${step.position}'.`,
+            documentHash: cleanDoc,
+            leafHash,
+            computedRoot: null,
+            expectedRoot: cleanExpected,
+            singleLeaf: false,
+            steps,
+          };
+        }
+        pos = "right";
+        inputLeft = currentHexBefore;
+        inputRight = siblingHex;
         nodeInput.set(current, 1);
         nodeInput.set(sibling, 33);
       }
       current = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(nodeInput)));
+      steps.push({
+        stepNumber: i + 1,
+        position: pos,
+        siblingHash: siblingHex,
+        inputLeft,
+        inputRight,
+        parentHash: bytesToHex(current),
+      });
       fn >>= 1;
       sn >>= 1;
     }
-    return sn === 0 && bytesToHex(current) === expectedRootHex.trim().toLowerCase();
+
+    const computedRoot = bytesToHex(current);
+    const ok = sn === 0 && computedRoot === cleanExpected;
+    return {
+      valid: ok,
+      reason: ok
+        ? `RFC 9162 inclusion path verified across ${steps.length} step(s).`
+        : sn !== 0
+          ? "Incomplete RFC 9162 inclusion proof (did not reach tree root)."
+          : "Computed Merkle root does not match expected checkpoint root.",
+      documentHash: cleanDoc,
+      leafHash,
+      computedRoot,
+      expectedRoot: cleanExpected,
+      singleLeaf: false,
+      steps,
+    };
   }
 
-  for (const step of proof) {
-    if (!step || (step.position !== "left" && step.position !== "right")) return false;
+  for (let i = 0; i < proof.length; i++) {
+    const step = proof[i];
+    if (!step || (step.position !== "left" && step.position !== "right")) {
+      return {
+        valid: false,
+        reason: `Invalid sibling position at proof step #${i + 1}.`,
+        documentHash: cleanDoc,
+        leafHash,
+        computedRoot: null,
+        expectedRoot: cleanExpected,
+        singleLeaf: false,
+        steps,
+      };
+    }
     const sibling = hexToBytes(step.hash);
-    if (!sibling || sibling.length !== 32) return false;
+    if (!sibling || sibling.length !== 32) {
+      return {
+        valid: false,
+        reason: `Invalid 32-byte sibling hash at proof step #${i + 1}.`,
+        documentHash: cleanDoc,
+        leafHash,
+        computedRoot: null,
+        expectedRoot: cleanExpected,
+        singleLeaf: false,
+        steps,
+      };
+    }
+    const currentHexBefore = bytesToHex(current);
+    const siblingHex = bytesToHex(sibling);
     const nodeInput = new Uint8Array(1 + 64);
     nodeInput[0] = 0x01;
+    const inputLeft = step.position === "right" ? currentHexBefore : siblingHex;
+    const inputRight = step.position === "right" ? siblingHex : currentHexBefore;
     if (step.position === "right") {
       nodeInput.set(current, 1);
       nodeInput.set(sibling, 33);
@@ -178,9 +372,49 @@ export async function verifyMerkleInclusionOffline(
       nodeInput.set(current, 33);
     }
     current = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(nodeInput)));
+    steps.push({
+      stepNumber: i + 1,
+      position: step.position,
+      siblingHash: siblingHex,
+      inputLeft,
+      inputRight,
+      parentHash: bytesToHex(current),
+    });
   }
 
-  return bytesToHex(current) === expectedRootHex.trim().toLowerCase();
+  const computedRoot = bytesToHex(current);
+  const ok = computedRoot === cleanExpected;
+  return {
+    valid: ok,
+    reason: ok
+      ? proof.length === 0
+        ? "Single-leaf tree: leaf hash matches expected Merkle root."
+        : `Merkle inclusion path verified across ${steps.length} step(s).`
+      : "Computed Merkle root does not match expected checkpoint root.",
+    documentHash: cleanDoc,
+    leafHash,
+    computedRoot,
+    expectedRoot: cleanExpected,
+    singleLeaf: proof.length === 0,
+    steps,
+  };
+}
+
+export async function verifyMerkleInclusionOffline(
+  documentHashHex: string,
+  proof: Array<{ hash: string; position: string }>,
+  expectedRootHex: string,
+  leafIndex?: number,
+  treeSize?: number
+): Promise<boolean> {
+  const trace = await traceMerkleInclusion(
+    documentHashHex,
+    proof,
+    expectedRootHex,
+    leafIndex,
+    treeSize
+  );
+  return trace.valid;
 }
 
 export async function verifyProofBundleOffline(
