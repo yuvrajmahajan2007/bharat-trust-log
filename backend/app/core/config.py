@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     WITNESS_RETRY_MAX_SECONDS: float = 60.0
     WITNESS_MAX_RETRIES: int = 8
     WITNESS_WORKER_POLL_SECONDS: float = 5.0
+    MONITOR_INTERVAL_SECONDS: float = 60.0
     AUTH_SESSION_TTL_MINUTES: int = 30
     DEMO_USER_PASSWORD: str = ""
     BACKDATING_TIMEZONE: str = "Asia/Kolkata"
