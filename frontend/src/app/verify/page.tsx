@@ -673,7 +673,7 @@ function VerifyContent() {
                   <WifiOff className="h-3.5 w-3.5" />
                   {t.offlineVerifyBtn}
                 </button>
-                {(verStatus === "VALID" || verStatus === "UNABLE_TO_VERIFY") && (
+                {!isRevoked && (verStatus === "VALID" || verStatus === "UNABLE_TO_VERIFY") && (
                   <button
                     type="button"
                     disabled={certLoading}
