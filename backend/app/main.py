@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine, ensure_sqlite_additive_columns
+from app.services.monitor import run_monitor_cycle
 from app.services.retry_queue import process_pending_queue
 from app.services.seed import seed_demo_records_if_empty, seed_demo_users_if_empty
 
@@ -27,6 +28,19 @@ async def _witness_retry_worker() -> None:
             db.close()
 
 
+async def _integrity_monitor_worker() -> None:
+    """Periodically run full integrity audit + witness cross-check and persist open alerts."""
+    while True:
+        await asyncio.sleep(settings.MONITOR_INTERVAL_SECONDS)
+        db = SessionLocal()
+        try:
+            run_monitor_cycle(db)
+        except Exception:
+            pass
+        finally:
+            db.close()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Initialize database tables, seed synthetic demo data, and start retry worker."""
@@ -40,14 +54,16 @@ async def lifespan(_: FastAPI):
         db.close()
 
     worker_task = asyncio.create_task(_witness_retry_worker())
+    monitor_task = asyncio.create_task(_integrity_monitor_worker())
     try:
         yield
     finally:
-        worker_task.cancel()
-        try:
-            await worker_task
-        except asyncio.CancelledError:
-            pass
+        for task in (worker_task, monitor_task):
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(

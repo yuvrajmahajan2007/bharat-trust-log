@@ -157,6 +157,16 @@ export interface DeliveryQueueItem {
   created_at: string;
 }
 
+export interface MonitorAlertItem {
+  id: string;
+  alert_type: string;
+  affected_target: string;
+  severity: string;
+  evidence: string;
+  detected_at: string;
+  status: string;
+}
+
 export interface AuditSummary {
   total_records: number;
   total_departments: number;
@@ -290,6 +300,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getAuditSummary: () => apiFetch<AuditSummary>("/audit/summary"),
+  getMonitorAlerts: () => apiFetch<MonitorAlertItem[]>("/monitor/alerts"),
   listAuditEvents: () => apiFetch<AuditEvent[]>("/audit/events"),
   listCheckpoints: () => apiFetch<CheckpointInfo[]>("/checkpoints"),
   getRfc9162Consistency: (firstSize: number, secondSize: number) =>

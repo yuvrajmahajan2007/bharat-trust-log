@@ -227,6 +227,12 @@ export interface Translations {
   noWitnessCpYet: string;
   witnessAlertsTitle: string;
   integrityAlertsTitle: string;
+  monitorAlertsTitle: string;
+  monitorAlertsEmpty: string;
+  monitorColTarget: string;
+  monitorColEvidence: string;
+  monitorColStatus: string;
+  monitorColDetectedAt: string;
   currentMerkleRootCardTitle: string;
   authEd25519PubCardTitle: string;
   deliveryQueueTitle: string;
@@ -557,6 +563,12 @@ export const DICT: Record<Lang, Translations> = {
     noWitnessCpYet: "No checkpoints witnessed yet.",
     witnessAlertsTitle: "Independent Witness Rejection Alerts",
     integrityAlertsTitle: "Cryptographic Integrity Alerts",
+    monitorAlertsTitle: "Automatic Background Monitor Alerts",
+    monitorAlertsEmpty: "No saved monitor alerts.",
+    monitorColTarget: "Affected Target",
+    monitorColEvidence: "Evidence",
+    monitorColStatus: "Status",
+    monitorColDetectedAt: "Detected At",
     currentMerkleRootCardTitle: "Current Merkle Tree Root (SHA-256)",
     authEd25519PubCardTitle: "Authority Ed25519 Public Key",
     deliveryQueueTitle: "Persistent Witness Delivery Queue",
@@ -892,6 +904,12 @@ export const DICT: Record<Lang, Translations> = {
     noWitnessCpYet: "अभी तक कोई चेकपॉइंट Witness नहीं हुआ है।",
     witnessAlertsTitle: "Independent Witness अस्वीकृति अलर्ट",
     integrityAlertsTitle: "क्रिप्टोग्राफ़िक अखंडता अलर्ट",
+    monitorAlertsTitle: "स्वचालित पृष्ठभूमि मॉनिटर अलर्ट",
+    monitorAlertsEmpty: "कोई सहेजा गया मॉनिटर अलर्ट नहीं है।",
+    monitorColTarget: "प्रभावित लक्ष्य",
+    monitorColEvidence: "साक्ष्य",
+    monitorColStatus: "स्थिति",
+    monitorColDetectedAt: "पहचान समय",
     currentMerkleRootCardTitle: "वर्तमान Merkle Tree Root (SHA-256)",
     authEd25519PubCardTitle: "Authority Ed25519 सार्वजनिक कुंजी",
     deliveryQueueTitle: "स्थायी Witness वितरण कतार",

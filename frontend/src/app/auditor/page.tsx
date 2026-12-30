@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Activity, AlertTriangle, Database, GitBranch, Info, KeyRound, RefreshCw, RotateCcw, Server, ShieldAlert, ShieldCheck } from "lucide-react";
-import { api, AuditSummary, HealthResponse } from "@/lib/api";
+import { api, AuditSummary, HealthResponse, MonitorAlertItem } from "@/lib/api";
 import { HashPill } from "@/components/HashPill";
 import { Rfc9162Inspector } from "@/components/Rfc9162Inspector";
 import { CryptographicAttackSimulator } from "@/components/CryptographicAttackSimulator";
@@ -17,6 +17,7 @@ export default function AuditorDashboardPage() {
   const isDeptAdmin = user?.role === "DEPARTMENT_ADMIN";
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [summary, setSummary] = useState<AuditSummary | null>(null);
+  const [monitorAlerts, setMonitorAlerts] = useState<MonitorAlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -32,6 +33,12 @@ export default function AuditorDashboardPage() {
       const [h, data] = await Promise.all([api.health(), api.getAuditSummary()]);
       setHealth(h);
       setSummary(data);
+      if (canOperateCheckpoints) {
+        const saved = await api.getMonitorAlerts().catch(() => []);
+        setMonitorAlerts(saved);
+      } else {
+        setMonitorAlerts([]);
+      }
     } catch (err) {
       // Never display ONLINE or HEALTHY from stale data when a service fails
       setHealth(null);
@@ -40,7 +47,7 @@ export default function AuditorDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canOperateCheckpoints]);
 
   const handleDemoReset = async () => {
     setResetting(true);
@@ -433,6 +440,50 @@ export default function AuditorDashboardPage() {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Saved Automatic Monitor Alerts (Auditor / Department Admin) */}
+          {canOperateCheckpoints && (
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#0A2540]">
+                  <ShieldAlert className="h-4 w-4 text-teal-600" />
+                  {t.monitorAlertsTitle} ({monitorAlerts.length})
+                </div>
+              </div>
+              {monitorAlerts.length === 0 ? (
+                <p className="mt-3 text-xs text-slate-500">{t.monitorAlertsEmpty}</p>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="min-w-full divide-y divide-slate-200 text-xs">
+                    <thead className="bg-slate-50 text-left font-semibold uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2">{t.colEvent}</th>
+                        <th className="px-3 py-2">{t.monitorColTarget}</th>
+                        <th className="px-3 py-2">{t.monitorColEvidence}</th>
+                        <th className="px-3 py-2">{t.monitorColStatus}</th>
+                        <th className="px-3 py-2">{t.monitorColDetectedAt}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {monitorAlerts.map((ma) => (
+                        <tr key={ma.id}>
+                          <td className="px-3 py-2 font-mono font-bold text-rose-700">{ma.alert_type}</td>
+                          <td className="px-3 py-2 font-mono text-[#0A2540]">{ma.affected_target}</td>
+                          <td className="px-3 py-2 text-slate-700 max-w-md">{ma.evidence}</td>
+                          <td className="px-3 py-2">
+                            <StatusBadge status={ma.status} variant={ma.status === "OPEN" ? "red" : "teal"} />
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-slate-500">
+                            {new Date(ma.detected_at).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
