@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Award,
@@ -22,6 +22,13 @@ import {
   OfflineVerificationResult,
   verifyProofBundleOffline,
 } from "@/lib/offlineVerifier";
+import {
+  applyPinDecisionToStorage,
+  evaluateTrustAnchorPinning,
+  PinEvaluationResult,
+  TRUSTED_AUTH_STORAGE_KEY,
+  TRUSTED_WITNESS_STORAGE_KEY,
+} from "@/lib/trustAnchorPinning";
 import { parseQrVerificationInput } from "@/lib/qrHelper";
 import { HashPill } from "@/components/HashPill";
 import { MerkleTreeExplorer } from "@/components/MerkleTreeExplorer";
@@ -49,6 +56,12 @@ function VerifyContent() {
   const [trustedAuthPub, setTrustedAuthPub] = useState("");
   const [trustedWitnessPub, setTrustedWitnessPub] = useState("");
   const [pinStatus, setPinStatus] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pendingKeyChange, setPendingKeyChange] = useState<Extract<
+    PinEvaluationResult,
+    { status: "CONFIRM_REQUIRED" }
+  > | null>(null);
+  const mountedRef = useRef(true);
   const [offlineResult, setOfflineResult] = useState<OfflineVerificationResult | null>(null);
   const [offlineBusy, setOfflineBusy] = useState(false);
   const [certQr, setCertQr] = useState<RecordQrJson | null>(null);
@@ -58,40 +71,107 @@ function VerifyContent() {
   const [qrUrlInput, setQrUrlInput] = useState("");
 
   useEffect(() => {
+    mountedRef.current = true;
     try {
-      const savedAuth = localStorage.getItem("btl_trusted_authority_pub") || "";
-      const savedWit = localStorage.getItem("btl_trusted_witness_pub") || "";
+      const savedAuth = localStorage.getItem(TRUSTED_AUTH_STORAGE_KEY) || "";
+      const savedWit = localStorage.getItem(TRUSTED_WITNESS_STORAGE_KEY) || "";
       if (savedAuth) setTrustedAuthPub(savedAuth);
       if (savedWit) setTrustedWitnessPub(savedWit);
     } catch {
       // ignore storage errors
     }
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const handlePinLiveKeys = async () => {
+    if (pinBusy || pendingKeyChange) return;
+    setPinBusy(true);
     setPinStatus(null);
     try {
       const summary = await api.getAuditSummary();
-      const authKey = summary.public_key_hex || "";
-      const witKey = summary.latest_witnessed_checkpoint?.witness_public_key_hex || "";
-      setTrustedAuthPub(authKey);
-      setTrustedWitnessPub(witKey);
+      if (!mountedRef.current) return;
+
+      let existingAuth = trustedAuthPub;
+      let existingWit = trustedWitnessPub;
       try {
-        localStorage.setItem("btl_trusted_authority_pub", authKey);
-        if (witKey) localStorage.setItem("btl_trusted_witness_pub", witKey);
+        existingAuth = localStorage.getItem(TRUSTED_AUTH_STORAGE_KEY) ?? existingAuth;
+        existingWit = localStorage.getItem(TRUSTED_WITNESS_STORAGE_KEY) ?? existingWit;
       } catch {
-        // ignore storage errors
+        // fallback to in-memory state
       }
-      setPinStatus(
-        witKey ? t.pinSuccessBoth : t.pinSuccessAuthOnly
-      );
+
+      const evaluation = await evaluateTrustAnchorPinning({
+        existingAuthHex: existingAuth,
+        existingWitnessHex: existingWit,
+        fetchedAuthHex: summary.public_key_hex || "",
+        fetchedWitnessHex:
+          summary.latest_witnessed_checkpoint?.witness_public_key_hex || "",
+      });
+      if (!mountedRef.current) return;
+
+      if (evaluation.status === "REJECTED") {
+        setPinStatus(`Key pinning rejected: ${evaluation.reason}`);
+        return;
+      }
+
+      if (evaluation.status === "NO_CHANGE") {
+        setPinStatus(
+          "Existing trusted Authority and Witness keys already match the live Authority API response."
+        );
+        return;
+      }
+
+      if (evaluation.status === "CONFIRM_REQUIRED") {
+        setPendingKeyChange(evaluation);
+        return;
+      }
+
+      try {
+        const applied = applyPinDecisionToStorage(localStorage, evaluation);
+        setTrustedAuthPub(applied.authHex);
+        setTrustedWitnessPub(applied.witnessHex);
+      } catch {
+        setTrustedAuthPub(evaluation.authHex);
+        if (evaluation.witnessHex) setTrustedWitnessPub(evaluation.witnessHex);
+      }
+      setPinStatus(evaluation.witnessHex ? t.pinSuccessBoth : t.pinSuccessAuthOnly);
     } catch (err) {
+      if (!mountedRef.current) return;
       setPinStatus(
         err instanceof Error
           ? `${t.pinErrorPrefix} (${err.message}).`
           : t.pinErrorPrefix
       );
+    } finally {
+      if (mountedRef.current) {
+        setPinBusy(false);
+      }
     }
+  };
+
+  const handleKeepExistingKeys = () => {
+    setPendingKeyChange(null);
+    setPinStatus("Kept existing trusted keys. No keys were replaced.");
+  };
+
+  const handleConfirmKeyReplacement = () => {
+    if (!pendingKeyChange) return;
+    try {
+      const applied = applyPinDecisionToStorage(localStorage, pendingKeyChange);
+      setTrustedAuthPub(applied.authHex);
+      setTrustedWitnessPub(applied.witnessHex);
+    } catch {
+      if (pendingKeyChange.changes.authority) {
+        setTrustedAuthPub(pendingKeyChange.fetchedAuthHex);
+      }
+      if (pendingKeyChange.changes.witness && pendingKeyChange.fetchedWitnessHex) {
+        setTrustedWitnessPub(pendingKeyChange.fetchedWitnessHex);
+      }
+    }
+    setPendingKeyChange(null);
+    setPinStatus("Replaced changed trusted key(s) from Authority API response.");
   };
 
   const handleRunOfflineVerify = async (jsonStr?: string) => {
@@ -279,11 +359,83 @@ function VerifyContent() {
               <button
                 type="button"
                 onClick={handlePinLiveKeys}
-                className="rounded-lg border border-teal-600 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50"
+                disabled={pinBusy || Boolean(pendingKeyChange)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-600 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
+                {pinBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {t.pinKeysBtn}
               </button>
             </div>
+            {pendingKeyChange && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="key-change-dialog-title"
+                className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-xs text-amber-950 space-y-3"
+              >
+                <div className="flex items-start gap-2">
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div className="space-y-1">
+                    <div id="key-change-dialog-title" className="font-bold text-sm text-amber-950">
+                      Trusted Key Change Detected (
+                      {pendingKeyChange.changes.authority && pendingKeyChange.changes.witness
+                        ? "Authority & Witness"
+                        : pendingKeyChange.changes.authority
+                        ? "Authority"
+                        : "Witness"}
+                      )
+                    </div>
+                    <p className="text-amber-900">
+                      Confirming replacement trusts the key returned by the Authority API. It does NOT independently authenticate that key.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {pendingKeyChange.changes.authority && (
+                    <div className="rounded-lg border border-amber-200 bg-white p-2.5 font-mono text-[11px] space-y-1">
+                      <div className="font-sans font-semibold text-amber-900">Authority Public Key Changed</div>
+                      <div>
+                        <span className="font-semibold">Existing fingerprint:</span>{" "}
+                        {pendingKeyChange.changes.authority.existingFingerprint}
+                      </div>
+                      <div>
+                        <span className="font-semibold">Newly fetched fingerprint:</span>{" "}
+                        {pendingKeyChange.changes.authority.fetchedFingerprint}
+                      </div>
+                    </div>
+                  )}
+                  {pendingKeyChange.changes.witness && (
+                    <div className="rounded-lg border border-amber-200 bg-white p-2.5 font-mono text-[11px] space-y-1">
+                      <div className="font-sans font-semibold text-amber-900">Witness Public Key Changed</div>
+                      <div>
+                        <span className="font-semibold">Existing fingerprint:</span>{" "}
+                        {pendingKeyChange.changes.witness.existingFingerprint}
+                      </div>
+                      <div>
+                        <span className="font-semibold">Newly fetched fingerprint:</span>{" "}
+                        {pendingKeyChange.changes.witness.fetchedFingerprint}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleKeepExistingKeys}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                  >
+                    KEEP EXISTING TRUSTED KEYS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmKeyReplacement}
+                    className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+                  >
+                    CONFIRM KEY REPLACEMENT
+                  </button>
+                </div>
+              </div>
+            )}
             {pinStatus && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
                 {pinStatus}
