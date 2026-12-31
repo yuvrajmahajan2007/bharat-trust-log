@@ -13,6 +13,7 @@ from app.schemas.record import IntegrityAlert
 from app.services.checkpoint import (
     get_active_log_id,
     get_trusted_authority_public_keys,
+    parse_checkpoint_timestamp_utc,
     validate_checkpoint,
 )
 from app.services.crypto import (
@@ -126,10 +127,12 @@ def evaluate_backdating_discrepancy(
     trusted_dt: Optional[datetime] = None
     timestamp_source = "server_created_at (weaker: not yet checkpointed)"
     if covering_cp is not None:
-        parsed_cp_dt = _parse_iso_utc(covering_cp.timestamp)
-        if parsed_cp_dt is not None:
-            trusted_dt = parsed_cp_dt
-            timestamp_source = f"first_checkpoint_seq_{covering_cp.checkpoint_seq}"
+        parsed_cp_dt = parse_checkpoint_timestamp_utc(covering_cp.timestamp)
+        if parsed_cp_dt is None:
+            source = f"invalid_checkpoint_seq_{covering_cp.checkpoint_seq}"
+            return None, "CHECKPOINT_VALIDATION_FAILED", None, source
+        trusted_dt = parsed_cp_dt
+        timestamp_source = f"first_checkpoint_seq_{covering_cp.checkpoint_seq}"
 
     if trusted_dt is None:
         created_dt = rec.created_at

@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from typing import Optional
 
@@ -97,11 +97,36 @@ def get_trusted_authority_public_keys() -> set[str]:
     return trusted
 
 
+def parse_checkpoint_timestamp_utc(ts_str: Optional[str]) -> Optional[datetime]:
+    """
+    Parse an ISO-8601/RFC 3339 checkpoint timestamp strictly to UTC.
+    Requires both a time component ('T') and an explicit timezone ('Z' or UTC offset).
+    Rejects missing, malformed, naive, and date-only strings by returning None.
+    """
+    if not isinstance(ts_str, str):
+        return None
+    clean = ts_str.strip()
+    if not clean:
+        return None
+    if "T" not in clean and "t" not in clean:
+        return None
+    normalized = f"{clean[:-1]}+00:00" if clean.endswith(("Z", "z")) else clean
+    try:
+        dt = datetime.fromisoformat(normalized)
+        if dt.tzinfo is None or dt.utcoffset() is None:
+            return None
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
 def validate_checkpoint(
     cp: SignedCheckpoint,
     record_hashes: list[str],
     active_log_id: str,
     trusted_keys: set[str],
+    max_future_skew_seconds: Optional[int] = None,
+    now_utc: Optional[datetime] = None,
 ) -> Optional[str]:
     """
     Return None if the checkpoint can be trusted, else the reason it cannot.
@@ -126,6 +151,21 @@ def validate_checkpoint(
             return "covers more records than the log contains"
         if compute_merkle_root(record_hashes[: cp.tree_size]) != cp.merkle_root:
             return "Merkle root does not match the records"
+    parsed_ts = parse_checkpoint_timestamp_utc(cp.timestamp)
+    if parsed_ts is None:
+        return "checkpoint timestamp is missing or malformed"
+    skew_limit = (
+        get_settings().CHECKPOINT_MAX_FUTURE_SKEW_SECONDS
+        if max_future_skew_seconds is None
+        else max_future_skew_seconds
+    )
+    if skew_limit < 0:
+        raise ValueError("CHECKPOINT_MAX_FUTURE_SKEW_SECONDS must be >= 0")
+    effective_now = now_utc or datetime.now(timezone.utc)
+    if effective_now.tzinfo is None:
+        effective_now = effective_now.replace(tzinfo=timezone.utc)
+    if parsed_ts > effective_now.astimezone(timezone.utc) + timedelta(seconds=skew_limit):
+        return f"checkpoint timestamp exceeds allowed future clock skew ({skew_limit}s)"
     return None
 
 

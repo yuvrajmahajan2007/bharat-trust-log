@@ -3,6 +3,7 @@ import ssl
 from typing import List
 from urllib.parse import urlparse, urlunparse
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.services.mtls import build_authority_ssl_context
@@ -57,7 +58,17 @@ class Settings(BaseSettings):
     DEMO_USER_PASSWORD: str = ""
     BACKDATING_TIMEZONE: str = "Asia/Kolkata"
     BACKDATING_TOLERANCE_DAYS: int = 1
+    # Standard 5-minute clock-skew allowance for signed checkpoint timestamps
+    # to avoid false positives from minor NTP drift while rejecting far-future dates.
+    CHECKPOINT_MAX_FUTURE_SKEW_SECONDS: int = 300
     AUTO_CHECKPOINT_ON_RECORD_ISSUE: bool = True
+
+    @field_validator("CHECKPOINT_MAX_FUTURE_SKEW_SECONDS")
+    @classmethod
+    def _validate_non_negative_skew(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError("CHECKPOINT_MAX_FUTURE_SKEW_SECONDS must be >= 0")
+        return v
 
     def get_witness_base_url(self) -> str:
         """Return validated witness base URL, requiring HTTPS for production or non-local targets."""
