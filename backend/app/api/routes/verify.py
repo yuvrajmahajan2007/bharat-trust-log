@@ -269,6 +269,8 @@ def verify_record(payload: VerifyRequest, db: Session = Depends(get_db)) -> Veri
         checkpoints_asc=checkpoints_asc,
         tz_name=settings.BACKDATING_TIMEZONE,
         tolerance_days=settings.BACKDATING_TOLERANCE_DAYS,
+        record_hashes=all_hashes,
+        active_log_id=active_log_id,
     )
 
     return VerifyResponse(

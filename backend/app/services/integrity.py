@@ -10,6 +10,11 @@ from app.core.config import get_settings
 from app.models.checkpoint import SignedCheckpoint
 from app.models.record import GovernmentRecord
 from app.schemas.record import IntegrityAlert
+from app.services.checkpoint import (
+    get_active_log_id,
+    get_trusted_authority_public_keys,
+    validate_checkpoint,
+)
 from app.services.crypto import (
     canonical_record_payload,
     sha256_hex,
@@ -91,6 +96,8 @@ def evaluate_backdating_discrepancy(
     checkpoints_asc: List[SignedCheckpoint],
     tz_name: str,
     tolerance_days: int,
+    record_hashes: List[str],
+    active_log_id: str,
 ) -> Tuple[Optional[IntegrityAlert], str, Optional[int], str]:
     """
     Compare claimed_issue_date against the earliest checkpoint covering rec.log_index
@@ -102,10 +109,20 @@ def evaluate_backdating_discrepancy(
 
     tz = _resolve_timezone(tz_name)
 
-    covering_cp = next(
-        (cp for cp in checkpoints_asc if cp.tree_size > rec.log_index),
-        None,
-    )
+    covering_cp = None
+    trusted_keys = None
+    for cp in checkpoints_asc:
+        if cp.tree_size <= rec.log_index:
+            continue
+        if trusted_keys is None:
+            trusted_keys = get_trusted_authority_public_keys()
+        # Fail closed: never fall through to another timestamp past a bad checkpoint.
+        if validate_checkpoint(cp, record_hashes, active_log_id, trusted_keys):
+            source = f"invalid_checkpoint_seq_{cp.checkpoint_seq}"
+            return None, "CHECKPOINT_VALIDATION_FAILED", None, source
+        if cp.log_id == active_log_id:
+            covering_cp = cp
+            break
     trusted_dt: Optional[datetime] = None
     timestamp_source = "server_created_at (weaker: not yet checkpointed)"
     if covering_cp is not None:
@@ -160,6 +177,22 @@ def run_full_log_integrity_audit(db: Session) -> Tuple[str, str, List[IntegrityA
     checkpoints_asc = db.query(SignedCheckpoint).order_by(asc(SignedCheckpoint.checkpoint_seq)).all()
     alerts: List[IntegrityAlert] = []
     running_hashes: List[str] = []
+
+    active_log_id = get_active_log_id(db)
+    all_hashes = [r.document_hash for r in records]
+
+    if checkpoints_asc:
+        trusted_keys = get_trusted_authority_public_keys()
+        for cp in checkpoints_asc:
+            reason = validate_checkpoint(cp, all_hashes, active_log_id, trusted_keys)
+            if reason:
+                alerts.append(
+                    IntegrityAlert(
+                        severity="HIGH",
+                        alert_type="INVALID_SIGNED_CHECKPOINT",
+                        message=f"Checkpoint seq {cp.checkpoint_seq} is invalid: {reason}.",
+                    )
+                )
 
     for expected_idx, rec in enumerate(records):
         if rec.log_index != expected_idx:
@@ -260,6 +293,8 @@ def run_full_log_integrity_audit(db: Session) -> Tuple[str, str, List[IntegrityA
             checkpoints_asc=checkpoints_asc,
             tz_name=settings.BACKDATING_TIMEZONE,
             tolerance_days=settings.BACKDATING_TOLERANCE_DAYS,
+            record_hashes=all_hashes,
+            active_log_id=active_log_id,
         )
         if backdating_alert is not None:
             alerts.append(backdating_alert)

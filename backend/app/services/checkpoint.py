@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models.checkpoint import AuthorityLogState, SignedCheckpoint
 from app.models.record import GovernmentRecord
-from app.services.crypto import DEV_KEY_FILE, sha256_hex, verify_digest_signature
+from app.services.crypto import (
+    DEV_KEY_FILE,
+    get_public_key_hex,
+    sha256_hex,
+    verify_digest_signature,
+)
 from app.services.key_manager import LocalDevKeyProvider
 from app.services.merkle import compute_merkle_root
 
@@ -74,6 +79,54 @@ def verify_checkpoint_signature(
     if expected_hash != checkpoint_hash:
         return False
     return verify_digest_signature(checkpoint_hash, signature_hex, public_key_hex)
+
+
+def get_trusted_authority_public_keys() -> set[str]:
+    """Active Authority key plus any rotated keys held by the key provider."""
+    trusted = {get_public_key_hex()}
+    settings = get_settings()
+    provider = LocalDevKeyProvider(
+        role="AUTHORITY",
+        keystore_path=DEV_KEY_FILE.parent / ".dev_authority_keystore.json",
+        legacy_single_key_path=DEV_KEY_FILE,
+        env_private_key_hex=settings.ED25519_PRIVATE_KEY_HEX,
+        app_env=settings.APP_ENV,
+    ) if settings.ED25519_PRIVATE_KEY_HEX or settings.APP_ENV != "production" else None
+    if provider is not None:
+        trusted.update(k.public_key_hex for k in provider.list_public_keys())
+    return trusted
+
+
+def validate_checkpoint(
+    cp: SignedCheckpoint,
+    record_hashes: list[str],
+    active_log_id: str,
+    trusted_keys: set[str],
+) -> Optional[str]:
+    """
+    Return None if the checkpoint can be trusted, else the reason it cannot.
+    The Merkle root is only compared for the active log epoch, because records
+    from an older epoch are no longer in this log.
+    """
+    if cp.public_key_hex not in trusted_keys:
+        return "signed with an untrusted public key"
+    if not verify_checkpoint_signature(
+        log_id=cp.log_id,
+        checkpoint_seq=cp.checkpoint_seq,
+        tree_size=cp.tree_size,
+        merkle_root=cp.merkle_root,
+        timestamp=cp.timestamp,
+        checkpoint_hash=cp.checkpoint_hash,
+        signature_hex=cp.signature_hex,
+        public_key_hex=cp.public_key_hex,
+    ):
+        return "hash or signature does not match the stored fields"
+    if cp.log_id == active_log_id:
+        if cp.tree_size > len(record_hashes):
+            return "covers more records than the log contains"
+        if compute_merkle_root(record_hashes[: cp.tree_size]) != cp.merkle_root:
+            return "Merkle root does not match the records"
+    return None
 
 
 def issue_signed_checkpoint(db: Session, log_id: Optional[str] = None) -> SignedCheckpoint:

@@ -1,6 +1,8 @@
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -10,7 +12,9 @@ from app.main import app
 from app.models.checkpoint import SignedCheckpoint
 from app.models.record import GovernmentRecord
 from app.services.auth import ROLE_ISSUING_OFFICER
-from app.services.checkpoint import issue_signed_checkpoint
+from app.services.checkpoint import canonical_checkpoint_payload, issue_signed_checkpoint
+from app.services.crypto import sha256_hex, sign_digest_hex
+from app.services.merkle import compute_merkle_root
 from app.services.integrity import evaluate_backdating_discrepancy, run_full_log_integrity_audit
 from scripts.verify_cli import verify_proof_bundle
 from tests.auth_helpers import create_user_and_login
@@ -162,19 +166,25 @@ def test_legacy_record_without_claimed_issue_date_and_timezone_boundaries(tmp_pa
         db_rec = db.query(GovernmentRecord).filter(GovernmentRecord.record_number == rec_no_date["record_number"]).first()
         assert db_rec is not None
         db_rec.claimed_issue_date = date(2026, 12, 30)
+        # Really signed checkpoint with a fixed timestamp
+        root = compute_merkle_root([db_rec.document_hash])
+        ts = "2026-12-30T20:00:00+00:00"
+        cp_hash = sha256_hex(canonical_checkpoint_payload("tz-test", 1, 1, root, ts))
+        sig_hex, pub_hex = sign_digest_hex(cp_hash)
         cp = SignedCheckpoint(
             log_id="tz-test",
             checkpoint_seq=1,
             tree_size=1,
-            merkle_root=db_rec.merkle_root_at_issue,
-            timestamp="2026-12-30T20:00:00+00:00",
-            checkpoint_hash="a" * 64,
-            signature_hex="b" * 128,
-            public_key_hex="c" * 64,
+            merkle_root=root,
+            timestamp=ts,
+            checkpoint_hash=cp_hash,
+            signature_hex=sig_hex,
+            public_key_hex=pub_hex,
             signing_key_id="auth-ed25519-v1",
         )
-        _, status_utc, days_utc, _ = evaluate_backdating_discrepancy(db_rec, [cp], "UTC", 0)
-        _, status_ist, days_ist, _ = evaluate_backdating_discrepancy(db_rec, [cp], "Asia/Kolkata", 0)
+        hashes = [db_rec.document_hash]
+        _, status_utc, days_utc, _ = evaluate_backdating_discrepancy(db_rec, [cp], "UTC", 0, hashes, "tz-test")
+        _, status_ist, days_ist, _ = evaluate_backdating_discrepancy(db_rec, [cp], "Asia/Kolkata", 0, hashes, "tz-test")
         assert days_utc == 0 and status_utc == "WITHIN_TOLERANCE"
         assert days_ist == 1 and status_ist == "SUSPICIOUS_BACKDATING_REVIEW_REQUIRED"
         db.close()
@@ -205,4 +215,49 @@ def test_proof_bundle_with_claimed_issue_date_verifies_offline(tmp_path):
         db.close()
     finally:
         app.dependency_overrides.clear()
+        engine.dispose()
+
+
+@pytest.mark.parametrize("attack", ["edited_timestamp", "wrong_key", "wrong_root"])
+def test_forged_checkpoint_is_not_used_for_backdating(tmp_path, monkeypatch, attack):
+    monkeypatch.setenv("AUTO_CHECKPOINT_ON_RECORD_ISSUE", "false")
+    cleanup_witness = attach_isolated_witness(tmp_path, monkeypatch)
+    client, SessionLocal, engine = _isolated_client(tmp_path)
+    try:
+        db = SessionLocal()
+        headers = create_user_and_login(
+            client, SessionLocal, username="bd_officer_6", role=ROLE_ISSUING_OFFICER, department="State Revenue & Land Records"
+        )
+        old = datetime.now(timezone.utc) - timedelta(days=15)
+        rec = _issue_record(client, headers, "Forged Checkpoint Record", old.date().isoformat())
+        cp = issue_signed_checkpoint(db)
+
+        if attack == "edited_timestamp":
+            cp.timestamp = old.isoformat()
+        else:
+            if attack == "wrong_key":
+                key = Ed25519PrivateKey.generate()
+                cp.timestamp = old.isoformat()
+            else:
+                cp.merkle_root = "0" * 64
+            cp.checkpoint_hash = sha256_hex(canonical_checkpoint_payload(
+                cp.log_id, cp.checkpoint_seq, cp.tree_size, cp.merkle_root, cp.timestamp
+            ))
+            if attack == "wrong_key":
+                cp.signature_hex = key.sign(bytes.fromhex(cp.checkpoint_hash)).hex()
+                cp.public_key_hex = key.public_key().public_bytes_raw().hex()
+            else:
+                cp.signature_hex, cp.public_key_hex = sign_digest_hex(cp.checkpoint_hash)
+        db.commit()
+
+        status, _, alerts = run_full_log_integrity_audit(db)
+        assert status == "COMPROMISED"
+        assert any(a.alert_type == "INVALID_SIGNED_CHECKPOINT" and a.severity == "HIGH" for a in alerts)
+
+        res = client.post("/api/v1/verify", json={"record_number": rec["record_number"]}).json()
+        assert res["date_verification_status"] == "CHECKPOINT_VALIDATION_FAILED"
+        db.close()
+    finally:
+        app.dependency_overrides.clear()
+        cleanup_witness()
         engine.dispose()

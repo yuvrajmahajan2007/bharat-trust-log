@@ -958,7 +958,9 @@ function VerifyContent() {
                       className={`mt-1 inline-block rounded px-2 py-0.5 text-[11px] font-semibold ${
                         result.date_verification_status === "SUSPICIOUS_BACKDATING_REVIEW_REQUIRED"
                           ? "bg-amber-100 text-amber-900"
-                          : "bg-teal-100 text-teal-800"
+                          : result.date_verification_status === "CHECKPOINT_VALIDATION_FAILED"
+                            ? "bg-red-100 text-red-900"
+                            : "bg-teal-100 text-teal-800"
                       }`}
                     >
                       {result.date_verification_status}
